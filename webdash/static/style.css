@@ -83,6 +83,7 @@ select:hover { border-color: var(--blue); }
 }
 .segment button.active { background: var(--blue); color: #fff; box-shadow: 0 2px 8px rgba(59,138,239,.4); }
 .segment button[data-phase="surge"].active { background: var(--crit); box-shadow: 0 2px 8px rgba(240,89,90,.4); }
+.segment button[data-phase="extreme"].active { background: #b3171a; color: #fff; box-shadow: 0 0 0 1px rgba(240,89,90,.5), 0 2px 12px rgba(179,23,26,.55); }
 
 button {
   font-family: inherit; cursor: pointer; border-radius: 10px;

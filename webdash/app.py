@@ -101,8 +101,13 @@ def api_step():
     phase = data.get("phase", "normal")
     model = data.get("model") or "XGBoost"
 
-    frac = 0.0 if phase == "normal" else 0.55
-    flows = next_window(n_flows=40, attack_fraction=frac)
+    # phase -> (window size, attack fraction). "extreme" = full-scale flood.
+    n_flows, frac = {
+        "normal": (40, 0.0),
+        "surge": (40, 0.55),
+        "extreme": (90, 0.95),
+    }.get(phase, (40, 0.0))
+    flows = next_window(n_flows=n_flows, attack_fraction=frac)
     scored = det.assess_batch(flows, model_name=model)
 
     counts = scored["classification"].value_counts().to_dict()
