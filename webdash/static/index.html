@@ -11,13 +11,13 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="shield">🛡️</span>
+      <div class="logo">🛡️</div>
       <div>
         <h1>ML-Based DDoS Detection</h1>
         <p class="sub">Flow-level detection in cloud networks · Random Forest · XGBoost · Isolation Forest vs threshold baseline</p>
       </div>
     </div>
-    <div class="status" id="statusPill">idle</div>
+    <div class="status" id="statusPill"><span class="dot"></span><span id="statusText">idle</span></div>
   </header>
 
   <!-- Controls -->
@@ -26,7 +26,6 @@
       <span>Model</span>
       <select id="modelSelect"></select>
     </label>
-
     <div class="ctl">
       <span>Traffic phase</span>
       <div class="segment" id="phaseSeg">
@@ -34,7 +33,6 @@
         <button data-phase="surge">Surge</button>
       </div>
     </div>
-
     <div class="ctl btns">
       <button id="stepBtn" class="primary">▶ Step</button>
       <button id="autoBtn">Auto</button>
@@ -44,43 +42,55 @@
 
   <!-- KPI row -->
   <section class="kpis">
-    <div class="kpi"><div class="kpi-label">Flows this window</div><div class="kpi-value" id="kpiFlows">—</div></div>
-    <div class="kpi"><div class="kpi-label">DDoS flows</div><div class="kpi-value danger" id="kpiDdos">—</div><div class="kpi-delta" id="kpiDdosPct"></div></div>
-    <div class="kpi"><div class="kpi-label">Suspicious flows</div><div class="kpi-value warn" id="kpiSusp">—</div></div>
-    <div class="kpi"><div class="kpi-label">Avg risk score</div><div class="kpi-value" id="kpiRisk">—</div></div>
+    <div class="kpi"><div class="kpi-top"><span class="kpi-label">Flows this window</span><span class="kpi-ic">🌊</span></div><div class="kpi-value" id="kpiFlows">—</div><div class="kpi-delta" id="kpiFlowsSub">awaiting capture</div></div>
+    <div class="kpi k-ddos"><div class="kpi-top"><span class="kpi-label">DDoS flows</span><span class="kpi-ic">⚠️</span></div><div class="kpi-value danger" id="kpiDdos">—</div><div class="kpi-delta" id="kpiDdosPct"></div></div>
+    <div class="kpi k-susp"><div class="kpi-top"><span class="kpi-label">Suspicious</span><span class="kpi-ic">👁️</span></div><div class="kpi-value warn" id="kpiSusp">—</div><div class="kpi-delta" id="kpiSuspSub"></div></div>
+    <div class="kpi k-risk"><div class="kpi-top"><span class="kpi-label">Mitigations logged</span><span class="kpi-ic">🚫</span></div><div class="kpi-value violet" id="kpiMit">—</div><div class="kpi-delta" id="kpiMitSub">controlled · dry-run</div></div>
   </section>
 
-  <!-- Charts -->
-  <section class="grid-2">
+  <!-- Timeline + composition -->
+  <section class="grid-3">
     <div class="card">
       <h2>Detection timeline</h2>
       <div class="chart-wrap"><canvas id="timelineChart"></canvas></div>
     </div>
     <div class="card">
-      <h2>Risk vs packet rate</h2>
-      <div class="chart-wrap"><canvas id="scatterChart"></canvas></div>
+      <h2>Window composition</h2>
+      <div class="composition">
+        <div class="gauge-box">
+          <div class="gauge" id="riskGauge"><span class="gauge-num" id="gaugeNum">0</span></div>
+          <div class="gauge-cap">Avg risk / 100</div>
+        </div>
+        <div class="donut-wrap"><canvas id="classDonut"></canvas></div>
+      </div>
     </div>
   </section>
 
-  <!-- Tables -->
+  <!-- Scatter + alerts -->
   <section class="grid-2">
     <div class="card">
+      <h2>Risk vs packet rate</h2>
+      <div class="chart-wrap"><canvas id="scatterChart"></canvas></div>
+    </div>
+    <div class="card">
       <h2>🚨 Alerts &amp; mitigation</h2>
-      <div class="table-wrap">
+      <div class="table-wrap tall">
         <table id="alertsTable">
-          <thead><tr><th>Time</th><th>Source IP</th><th>Risk</th><th>Action</th><th>Mode</th></tr></thead>
-          <tbody><tr class="empty"><td colspan="5">No alerts yet — switch to <b>Surge</b> and press <b>Step</b>.</td></tr></tbody>
+          <thead><tr><th>Time</th><th>Source IP</th><th>Risk</th><th>Action</th></tr></thead>
+          <tbody><tr class="empty"><td colspan="4">No alerts yet — switch to <b>Surge</b> and press <b>Step</b>.</td></tr></tbody>
         </table>
       </div>
     </div>
-    <div class="card">
-      <h2>Scored flows (current window)</h2>
-      <div class="table-wrap">
-        <table id="flowsTable">
-          <thead><tr><th>Source IP</th><th>Class</th><th>Risk</th><th>Prob</th><th>Action</th><th>pkt/s</th><th>SYN/ACK</th></tr></thead>
-          <tbody><tr class="empty"><td colspan="7">Press <b>Step</b> to capture and score a window.</td></tr></tbody>
-        </table>
-      </div>
+  </section>
+
+  <!-- Scored flows -->
+  <section class="card">
+    <h2>Scored flows <span class="muted">(current window)</span></h2>
+    <div class="table-wrap">
+      <table id="flowsTable">
+        <thead><tr><th>Source IP</th><th>Class</th><th>Risk</th><th>Prob</th><th>Action</th><th>pkt/s</th><th>byte/s</th><th>SYN/ACK</th></tr></thead>
+        <tbody><tr class="empty"><td colspan="8">Press <b>Step</b> to capture and score a window.</td></tr></tbody>
+      </table>
     </div>
   </section>
 
@@ -90,7 +100,7 @@
     <div class="grid-2">
       <div class="table-wrap">
         <table id="metricsTable">
-          <thead><tr><th>Model</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1</th><th>FPR</th><th>Latency ms</th></tr></thead>
+          <thead><tr><th>Model</th><th>Acc</th><th>Prec</th><th>Recall</th><th>F1</th><th>FPR</th><th>ms/flow</th></tr></thead>
           <tbody><tr class="empty"><td colspan="7">Loading…</td></tr></tbody>
         </table>
       </div>
@@ -98,8 +108,14 @@
     </div>
   </section>
 
+  <!-- Attack-type detection -->
+  <section class="card">
+    <h2>Detection by attack type <span class="muted">(recall: ML vs threshold baseline)</span></h2>
+    <div class="chart-wrap" style="height:360px"><canvas id="attackChart"></canvas></div>
+  </section>
+
   <footer class="foot">
-    <span id="footNote">Simulation mode</span> · controlled, logged mitigation (dry-run) · RVCE CSE · Cloud Computing ELP
+    <span id="footNote">Simulation mode</span> · <b>controlled, logged mitigation</b> (dry-run) · RVCE CSE · Cloud Computing ELP
   </footer>
 </body>
 </html>
