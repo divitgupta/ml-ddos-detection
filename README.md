@@ -16,39 +16,46 @@ fixed-threshold baseline on metrics we actually measure.
 ## Why this is more than a classifier
 
 A fixed threshold ("alert if packets/sec > X") fails two ways, and this project
-reproduces and measures both:
+reproduces and measures both on the real CIC-DDoS2019 dataset:
 
-1. **False alarms on genuine spikes.** A legitimate flash crowd looks "loud" on a
-   single number. On our test set the threshold baseline flags **24.9% of benign
-   traffic** as an attack; the ML models keep that under **0.1%**.
-2. **Blind to low-and-slow attacks.** Application-layer floods kept under the
-   threshold slip through. The baseline catches only **4% of HTTP floods**; the
-   ML models catch **~100%** by reading several flow features together.
+1. **False alarms.** The threshold baseline flags **22.9% of benign traffic** as
+   an attack; the ML models keep that at **0.1%**.
+2. **Misses most attacks.** Many real attack flows don't trip a per-flow
+   threshold. The baseline's overall recall is just **0.43** — it catches only
+   **0.6% of TFTP**, **7% of UDP**, and **15% of SYN** flood flows. The ML models
+   catch **~100%** by reading several flow features together.
 
 That contrast — not raw accuracy — is the point of the project.
 
-## Measured results (held-out test set, 3,600 flows)
+## Measured results — real CIC-DDoS2019 (held-out test set, 30,000 flows)
 
 | Model | Accuracy | Precision | Recall | F1 | False-positive rate | Latency (ms/flow) |
 |---|---|---|---|---|---|---|
-| Random Forest | 1.000 | 1.000 | 1.000 | 1.000 | 0.000 | 0.0035 |
-| XGBoost | 0.999 | 0.999 | 0.998 | 0.999 | 0.000 | 0.0003 |
-| Isolation Forest | 0.925 | 0.830 | 0.974 | 0.896 | 0.100 | 0.0056 |
-| **Threshold baseline** | 0.741 | 0.591 | 0.720 | 0.649 | **0.249** | 0.0001 |
+| Random Forest | 0.998 | 1.000 | 0.998 | 0.999 | 0.001 | 0.0012 |
+| XGBoost | 0.998 | 1.000 | 0.997 | 0.999 | 0.001 | 0.0003 |
+| Isolation Forest | 0.844 | 0.966 | 0.828 | 0.892 | 0.101 | 0.0033 |
+| **Threshold baseline** | 0.505 | 0.864 | 0.428 | 0.572 | **0.229** | 0.0000 |
 
-Recall by attack type — where the baseline's blind spot shows:
+Recall by attack type — where the baseline's blind spot shows (XGBoost vs baseline):
 
 | Attack type | XGBoost | Threshold baseline |
 |---|---|---|
-| SYN flood (volumetric) | 1.000 | 1.000 |
-| UDP flood (volumetric) | 0.996 | 1.000 |
-| ICMP flood (volumetric) | 1.000 | 1.000 |
-| **HTTP flood (low-and-slow)** | 0.996 | **0.043** |
-| **Slow-rate (low-and-slow)** | 1.000 | **0.654** |
+| SYN flood | 0.996 | **0.155** |
+| UDP flood | 1.000 | **0.070** |
+| TFTP | 0.999 | **0.006** |
+| DrDoS_UDP | 1.000 | **0.079** |
+| UDP-Lag | 0.983 | **0.119** |
+| DrDoS_LDAP / SNMP / NetBIOS | 1.000 | 1.000 |
 
-> Numbers come from `python -m ddos.evaluate` on this machine; re-run it to
-> regenerate `artifacts/metrics.json`. They will shift slightly with the random
-> seed and are **not** assumed in advance.
+**Feature selection (efficiency):** training keeps **9 of 14 features** (drops the
+zero-variance `conn_frequency`, `unique_dst_ports`, `is_icmp` and the low-value
+`syn_count`, `syn_ack_ratio`), so the ML models run on a smaller, faster input.
+
+> Numbers come from `python -m ddos.evaluate` on a 150k-row stratified sample of
+> CIC-DDoS2019 (22.7% benign). Re-run to regenerate `artifacts/metrics.json`;
+> they shift slightly with the seed and are **not** assumed in advance. The
+> project also ships a synthetic generator used automatically when the dataset
+> isn't present (e.g. a fresh Codespace).
 
 ## Architecture
 
@@ -166,10 +173,13 @@ that offers `t2.micro`, or it gets billed).
 
 ## Using the real CIC-DDoS2019 dataset
 
-The project runs out of the box on a synthetic flow generator so no multi-GB
-download is needed. To use the real dataset instead: put its CSVs in `data/raw/`,
-set `dataset_source: cicddos2019` in `config.yaml`, and re-run `make train`.
-`dataset.py` maps the CICFlowMeter columns onto the same feature schema.
+`config.yaml` is set to `dataset_source: cicddos2019`. Put the CIC-DDoS2019
+CSV(s) (CICFlowMeter export, with `Class`/`Label` columns) in `data/raw/` and
+`make train` uses them — `dataset.py` maps the columns onto the feature schema
+and `cic_max_rows` caps the stratified sample for speed. If no CSV is present
+(e.g. a fresh Codespace), training **falls back to the synthetic generator
+automatically**, so the project always runs. The dataset file itself is
+gitignored (too large to commit).
 
 ## Scope & safety
 

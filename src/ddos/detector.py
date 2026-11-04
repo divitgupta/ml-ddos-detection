@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import json
+
 import joblib
 import numpy as np
 import pandas as pd
@@ -25,6 +27,13 @@ class Detector:
         self.model_name = model_name
         self._models: dict[str, object] = {}
         self.scaler = joblib.load(self.art / "scaler.joblib")
+        # Which features the ML models were trained on (feature selection).
+        meta_path = self.art / "metadata.json"
+        if meta_path.exists():
+            meta = json.loads(meta_path.read_text())
+            self.selected_features = meta.get("selected_features", FEATURE_COLUMNS)
+        else:
+            self.selected_features = FEATURE_COLUMNS
         self._file = {
             "RandomForest": "random_forest.joblib",
             "XGBoost": "xgboost.joblib",
@@ -41,18 +50,22 @@ class Detector:
             self._models[name] = joblib.load(self.art / self._file[name])
         return self._models[name]
 
-    def _matrix(self, flows: pd.DataFrame, scaled: bool) -> pd.DataFrame:
-        X = flows[FEATURE_COLUMNS].copy()
+    def _matrix(self, flows: pd.DataFrame, cols: list[str], scaled: bool) -> pd.DataFrame:
+        X = flows[cols].copy()
         if scaled:
-            return pd.DataFrame(self.scaler.transform(X), columns=FEATURE_COLUMNS)
+            return pd.DataFrame(self.scaler.transform(X), columns=cols)
         return X
 
     def score(self, flows: pd.DataFrame, model_name: str | None = None) -> np.ndarray:
         """Return per-flow attack probabilities (0-1)."""
         name = model_name or self.model_name
         model = self._get(name)
-        scaled = getattr(model, "needs_scaling", False)
-        X = self._matrix(flows, scaled)
+        # The threshold baseline reads all features; ML models use the selected set.
+        if name == "ThresholdBaseline":
+            cols, scaled = FEATURE_COLUMNS, False
+        else:
+            cols, scaled = self.selected_features, getattr(model, "needs_scaling", False)
+        X = self._matrix(flows, cols, scaled)
         return np.asarray(model.score(X))
 
     def assess_flow(self, flow: dict, model_name: str | None = None) -> RiskAssessment:

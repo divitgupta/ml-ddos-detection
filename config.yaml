@@ -1,8 +1,9 @@
 # Project configuration. All keys are optional; defaults live in src/ddos/config.py.
 
-# "synthetic" runs anywhere with no download. Switch to "cicddos2019" after
-# placing the dataset CSVs in data/raw/.
-dataset_source: synthetic
+# "cicddos2019" trains on the real CIC-DDoS2019 CSV(s) in data/raw/. If none are
+# present (e.g. a fresh Codespace), it falls back to synthetic automatically.
+dataset_source: cicddos2019
+cic_max_rows: 150000      # stratified sample cap from the real dataset (for speed)
 
 synthetic:
   n_benign: 12000

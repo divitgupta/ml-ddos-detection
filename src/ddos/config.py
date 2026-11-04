@@ -65,6 +65,7 @@ class Config:
     risk: RiskConfig = field(default_factory=RiskConfig)
     synthetic: SyntheticConfig = field(default_factory=SyntheticConfig)
     dataset_source: str = "synthetic"   # "synthetic" or "cicddos2019"
+    cic_max_rows: int = 150000          # stratified sample cap for the real dataset
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
@@ -90,6 +91,8 @@ def load_config(path: str | Path | None = None) -> Config:
 
     if "dataset_source" in raw:
         cfg.dataset_source = raw["dataset_source"]
+    if "cic_max_rows" in raw:
+        cfg.cic_max_rows = int(raw["cic_max_rows"])
     for section, klass in (
         ("split", SplitConfig),
         ("threshold", ThresholdBaseline),

@@ -76,21 +76,22 @@ def evaluate_all(cfg: Config) -> dict:
     art = cfg.paths.artifacts
     scaler = joblib.load(art / "scaler.joblib")
 
+    meta = json.loads((art / "metadata.json").read_text())
+    selected = meta.get("selected_features", FEATURE_COLUMNS)
+
     df = clean(load_dataset(cfg))
     data = split_and_scale(df, cfg.split)
 
-    # Rebuild the same scaled test matrix (split_and_scale already did, but we
-    # want to use the *saved* scaler to mimic deployment exactly).
-    X_test_scaled = pd.DataFrame(
-        scaler.transform(data.X_test_raw), columns=FEATURE_COLUMNS
-    )
+    # ML models use the selected features; the threshold baseline uses all.
+    X_sel = data.X_test_raw[selected]
+    X_sel_scaled = pd.DataFrame(scaler.transform(X_sel), columns=selected)
 
     results: dict[str, dict] = {}
 
     model_files = {
-        "RandomForest": ("random_forest.joblib", data.X_test_raw),
-        "XGBoost": ("xgboost.joblib", data.X_test_raw),
-        "IsolationForest": ("isolation_forest.joblib", X_test_scaled),
+        "RandomForest": ("random_forest.joblib", X_sel),
+        "XGBoost": ("xgboost.joblib", X_sel),
+        "IsolationForest": ("isolation_forest.joblib", X_sel_scaled),
         "ThresholdBaseline": ("threshold_baseline.joblib", data.X_test_raw),
     }
 

@@ -16,7 +16,7 @@ import argparse
 import time
 
 from . import cloud_sync
-from .capture import capture_window, simulate_window, tshark_available
+from .capture import capture_window, next_window, tshark_available
 from .config import load_config
 from .detector import Detector
 from .mitigation import MitigationController
@@ -40,7 +40,7 @@ def run(interface: str, window: float, model: str, simulate: bool) -> None:
                 # shows both benign and attack traffic without manual input.
                 phase_toggle += 1
                 frac = 0.5 if int(phase_toggle) % 12 >= 6 else 0.0
-                flows = simulate_window(n_flows=40, attack_fraction=frac)
+                flows = next_window(n_flows=40, attack_fraction=frac)
             else:
                 flows = capture_window(interface=interface, window_seconds=window)
                 if "src_ip" not in flows:

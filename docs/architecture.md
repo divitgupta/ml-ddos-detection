@@ -53,6 +53,13 @@ train on the raw unscaled features (they are scale-invariant); the Isolation
 Forest trains on the scaled features and on the **benign** rows only, learning a
 "normal" profile and flagging deviations.
 
+**Feature selection (efficiency).** After the split, training drops zero-variance
+features and ranks the rest by Random Forest importance, keeping those that cover
+99% of the importance mass (on CIC-DDoS2019: 9 of 14). The ML models train and
+score on this reduced set; the threshold baseline still reads all features. The
+selected list is stored in `metadata.json` and the detector uses it at inference,
+so training and live scoring stay aligned.
+
 ## 5. Offline vs online
 
 - **Offline (laptop / EC2):** `train.py` fits the models and saves

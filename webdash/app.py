@@ -22,7 +22,7 @@ from flask import Flask, jsonify, request
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ddos.capture import simulate_window, tshark_available  # noqa: E402
+from ddos.capture import next_window, tshark_available  # noqa: E402
 from ddos.config import load_config  # noqa: E402
 from ddos.detector import Detector  # noqa: E402
 from ddos.mitigation import MitigationController  # noqa: E402
@@ -102,7 +102,7 @@ def api_step():
     model = data.get("model") or "XGBoost"
 
     frac = 0.0 if phase == "normal" else 0.55
-    flows = simulate_window(n_flows=40, attack_fraction=frac)
+    flows = next_window(n_flows=40, attack_fraction=frac)
     scored = det.assess_batch(flows, model_name=model)
 
     counts = scored["classification"].value_counts().to_dict()

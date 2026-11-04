@@ -16,11 +16,12 @@ from __future__ import annotations
 import shutil
 import subprocess
 from collections import defaultdict
+from pathlib import Path
 from dataclasses import dataclass, field
 
 import pandas as pd
 
-from .features import FEATURE_COLUMNS
+from .features import FEATURE_COLUMNS, LABEL_COLUMN
 
 # TShark fields we pull per packet. -T fields keeps it parse-friendly.
 TSHARK_FIELDS = [
@@ -187,3 +188,59 @@ def simulate_window(
     # Fake a source IP so mitigation has something to act on.
     df.insert(0, "src_ip", [f"10.0.0.{int(rng.integers(2, 250))}" for _ in range(len(df))])
     return df[["src_ip"] + FEATURE_COLUMNS]
+
+
+_LIVE_SAMPLE = None
+
+
+def real_window(
+    n_flows: int = 40,
+    attack_fraction: float = 0.0,
+    random_state: int | None = None,
+    processed_dir=None,
+):
+    """Sample a window of REAL flows from data/processed/live_sample.csv.
+
+    Returns None if the sample file isn't present (so callers fall back to
+    simulation). The sample is written by train.py from the training dataset, so
+    the flows match the distribution the models were trained on.
+    """
+    import numpy as np
+
+    from .config import load_config
+
+    global _LIVE_SAMPLE
+    if processed_dir is None:
+        processed_dir = load_config().paths.data_processed
+    path = Path(processed_dir) / "live_sample.csv"
+    if not path.exists():
+        return None
+    if _LIVE_SAMPLE is None:
+        _LIVE_SAMPLE = pd.read_csv(path)
+    df = _LIVE_SAMPLE
+    rng = np.random.default_rng(random_state)
+
+    n_attack = int(round(n_flows * attack_fraction))
+    n_benign = n_flows - n_attack
+    benign = df[df[LABEL_COLUMN] == 0]
+    attack = df[df[LABEL_COLUMN] == 1]
+    picks = []
+    if n_benign > 0 and len(benign):
+        picks.append(benign.sample(n=n_benign, replace=len(benign) < n_benign,
+                                   random_state=int(rng.integers(0, 1_000_000))))
+    if n_attack > 0 and len(attack):
+        picks.append(attack.sample(n=n_attack, replace=len(attack) < n_attack,
+                                   random_state=int(rng.integers(0, 1_000_000))))
+    if not picks:
+        return None
+    out = pd.concat(picks, ignore_index=True).sample(frac=1.0).reset_index(drop=True)
+    out.insert(0, "src_ip", [f"10.0.0.{int(rng.integers(2, 250))}" for _ in range(len(out))])
+    return out[["src_ip"] + FEATURE_COLUMNS]
+
+
+def next_window(n_flows: int = 40, attack_fraction: float = 0.0, random_state: int | None = None):
+    """Real flows if a live sample exists, otherwise synthetic — same schema."""
+    w = real_window(n_flows, attack_fraction, random_state)
+    if w is not None and len(w):
+        return w
+    return simulate_window(n_flows, attack_fraction, random_state)
