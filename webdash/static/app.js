@@ -54,8 +54,18 @@ async function loadModels() {
     sel.appendChild(o);
   });
   state.model = r.default;
-  $("footNote").textContent = r.live_capture ? "Live capture available" : "Simulation mode";
+  $("footNote").textContent = r.live_capture ? "Live TShark capture available" : "Replay / simulation mode";
+  // Reveal the live-capture control only when TShark is available on the host.
+  if (r.live_capture) {
+    $("liveCtl").hidden = false;
+    $("liveToggle").addEventListener("change", (e) => {
+      $("phaseSeg").classList.toggle("disabled", e.target.checked);
+    });
+  }
 }
+
+const liveOn = () => { const t = $("liveToggle"); return !!(t && t.checked); };
+const ifaceVal = () => ($("ifaceInput") && $("ifaceInput").value.trim()) || "en0";
 
 /* ---------- charts ---------- */
 function initCharts() {
@@ -122,10 +132,15 @@ function baseOpts(t) {
 
 /* ---------- actions ---------- */
 async function step() {
+  const live = liveOn();
+  if (live) setStatus("capturing 5s…", true);
   try {
     const r = await fetch("/api/step", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ phase: state.phase, model: state.model }) }).then((x) => x.json());
+      body: JSON.stringify({ phase: state.phase, model: state.model, live, interface: ifaceVal() }) }).then((x) => x.json());
+    if (r.error) { setStatus(r.error.slice(0, 46), false); return; }
     render(r);
+    if (r.source === "tshark") setStatus("live · " + ifaceVal(), true);
+    else if (!state.auto) setStatus("idle", false);
   } catch (e) { setStatus("error", false); }
 }
 

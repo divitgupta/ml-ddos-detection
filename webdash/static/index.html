@@ -34,6 +34,13 @@
         <button data-phase="extreme">Extreme</button>
       </div>
     </div>
+    <div class="ctl" id="liveCtl" hidden>
+      <span>Live capture (TShark)</span>
+      <div class="live-row">
+        <label class="switch"><input type="checkbox" id="liveToggle"><span class="slider"></span></label>
+        <input type="text" id="ifaceInput" value="en0" title="network interface" />
+      </div>
+    </div>
     <div class="ctl btns">
       <button id="stepBtn" class="primary">▶ Step</button>
       <button id="autoBtn">Auto</button>

@@ -89,6 +89,17 @@ select:hover { border-color: var(--blue); }
 .segment button[data-phase="surge"].active { background: var(--crit); box-shadow: 0 2px 8px rgba(240,89,90,.4); }
 .segment button[data-phase="extreme"].active { background: #b3171a; color: #fff; box-shadow: 0 0 0 1px rgba(240,89,90,.5), 0 2px 12px rgba(179,23,26,.55); }
 
+/* Live-capture toggle */
+.live-row { display: flex; align-items: center; gap: 10px; }
+.switch { position: relative; display: inline-block; width: 42px; height: 24px; flex: none; }
+.switch input { display: none; }
+.slider { position: absolute; inset: 0; background: var(--surface-3); border: 1px solid var(--border-2); border-radius: 999px; transition: .2s; cursor: pointer; }
+.slider::before { content: ""; position: absolute; width: 18px; height: 18px; left: 2px; top: 2px; border-radius: 50%; background: #fff; transition: .2s; }
+.switch input:checked + .slider { background: var(--good); border-color: var(--good); }
+.switch input:checked + .slider::before { transform: translateX(18px); }
+#ifaceInput { width: 74px; min-width: 0; background: var(--surface-2); color: var(--text); border: 1px solid var(--border-2); border-radius: 8px; padding: 8px 10px; font-size: .85rem; }
+.segment.disabled { opacity: .4; pointer-events: none; }
+
 button {
   font-family: inherit; cursor: pointer; border-radius: 10px;
   border: 1px solid var(--border-2); background: var(--surface-2); color: var(--text);

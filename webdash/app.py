@@ -100,14 +100,30 @@ def api_step():
     data = request.get_json(silent=True) or {}
     phase = data.get("phase", "normal")
     model = data.get("model") or "XGBoost"
+    live = bool(data.get("live"))
+    interface = (data.get("interface") or "en0").strip()
 
-    # phase -> (window size, attack fraction). "extreme" = full-scale flood.
-    n_flows, frac = {
-        "normal": (40, 0.0),
-        "surge": (40, 0.55),
-        "extreme": (90, 0.95),
-    }.get(phase, (40, 0.0))
-    flows = next_window(n_flows=n_flows, attack_fraction=frac)
+    if live and tshark_available():
+        # Capture real traffic from the interface with TShark, then classify it.
+        from ddos.capture import capture_window
+        try:
+            flows = capture_window(interface=interface, window_seconds=5.0)
+        except Exception as e:
+            return jsonify({"error": f"TShark capture failed: {e}", "source": "tshark"})
+        if flows.empty:
+            return jsonify({"error": "No packets captured in that window — "
+                            "try another interface or generate some traffic.",
+                            "source": "tshark"})
+        source = "tshark"
+    else:
+        # phase -> (window size, attack fraction). "extreme" = full-scale flood.
+        n_flows, frac = {
+            "normal": (40, 0.0),
+            "surge": (40, 0.55),
+            "extreme": (90, 0.95),
+        }.get(phase, (40, 0.0))
+        flows = next_window(n_flows=n_flows, attack_fraction=frac)
+        source = "capture"
     scored = det.assess_batch(flows, model_name=model)
 
     counts = scored["classification"].value_counts().to_dict()
@@ -145,6 +161,7 @@ def api_step():
 
     return jsonify({
         "tick": tick,
+        "source": source,
         "summary": {
             "total": len(scored), "benign": benign,
             "suspicious": susp, "ddos": ddos, "mean_risk": mean_risk,
