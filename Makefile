@@ -1,6 +1,15 @@
-# Convenience targets. Assumes the venv in .venv/ (see README).
-PY = .venv/bin/python
-PIP = .venv/bin/pip
+# Convenience targets. Works with a local .venv (make install) OR, when there is
+# no venv (e.g. GitHub Codespaces, where deps are installed globally), the system
+# python — detected automatically.
+ifneq ($(wildcard .venv/bin/python),)
+  PY := .venv/bin/python
+  PIP := .venv/bin/pip
+  STREAMLIT := .venv/bin/streamlit
+else
+  PY := python
+  PIP := pip
+  STREAMLIT := python -m streamlit
+endif
 export PYTHONPATH := src
 
 .PHONY: help install train evaluate dashboard webapp traffic test clean
@@ -27,7 +36,7 @@ evaluate:
 	$(PY) -m ddos.evaluate
 
 dashboard:
-	.venv/bin/streamlit run dashboard/app.py
+	$(STREAMLIT) run dashboard/app.py
 
 webapp:
 	$(PY) webapp/app.py
