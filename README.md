@@ -22,36 +22,36 @@ reproduces and measures both on the real CIC-DDoS2019 dataset:
    an attack; the ML models keep that at **0.1%**.
 2. **Misses most attacks.** Many real attack flows don't trip a per-flow
    threshold. The baseline's overall recall is just **0.43** — it catches only
-   **0.6% of TFTP**, **7% of UDP**, and **15% of SYN** flood flows. The ML models
+   **0.6% of TFTP**, **8% of UDP**, and **17% of SYN** flood flows. The ML models
    catch **~100%** by reading several flow features together.
 
 That contrast — not raw accuracy — is the point of the project.
 
-## Measured results — real CIC-DDoS2019 (held-out test set, 30,000 flows)
+## Measured results — real CIC-DDoS2019 (held-out test set, 14,000 flows)
 
 | Model | Accuracy | Precision | Recall | F1 | False-positive rate | Latency (ms/flow) |
 |---|---|---|---|---|---|---|
-| Random Forest | 0.998 | 1.000 | 0.998 | 0.999 | 0.001 | 0.0012 |
-| XGBoost | 0.998 | 1.000 | 0.997 | 0.999 | 0.001 | 0.0003 |
-| Isolation Forest | 0.844 | 0.966 | 0.828 | 0.892 | 0.101 | 0.0033 |
-| **Threshold baseline** | 0.505 | 0.864 | 0.428 | 0.572 | **0.229** | 0.0000 |
+| Random Forest | 0.998 | 1.000 | 0.998 | 0.999 | 0.001 | 0.0018 |
+| XGBoost | 0.998 | 1.000 | 0.998 | 0.999 | 0.001 | 0.0004 |
+| Isolation Forest | 0.842 | 0.962 | 0.828 | 0.890 | 0.110 | 0.0036 |
+| **Threshold baseline** | 0.504 | 0.864 | 0.426 | 0.570 | **0.229** | 0.0000 |
 
 Recall by attack type — where the baseline's blind spot shows (XGBoost vs baseline):
 
 | Attack type | XGBoost | Threshold baseline |
 |---|---|---|
-| SYN flood | 0.996 | **0.155** |
-| UDP flood | 1.000 | **0.070** |
+| SYN flood | 0.997 | **0.169** |
+| UDP flood | 1.000 | **0.083** |
 | TFTP | 0.999 | **0.006** |
-| DrDoS_UDP | 1.000 | **0.079** |
-| UDP-Lag | 0.983 | **0.119** |
+| DrDoS_UDP | 1.000 | **0.062** |
+| UDP-Lag | 0.970 | **0.100** |
 | DrDoS_LDAP / SNMP / NetBIOS | 1.000 | 1.000 |
 
 **Feature selection (efficiency):** training keeps **9 of 14 features** (drops the
 zero-variance `conn_frequency`, `unique_dst_ports`, `is_icmp` and the low-value
 `syn_count`, `syn_ack_ratio`), so the ML models run on a smaller, faster input.
 
-> Numbers come from `python -m ddos.evaluate` on a 150k-row stratified sample of
+> Numbers come from `python -m ddos.evaluate` on a 70k-row sample of
 > CIC-DDoS2019 (22.7% benign). Re-run to regenerate `artifacts/metrics.json`;
 > they shift slightly with the seed and are **not** assumed in advance. The
 > project also ships a synthetic generator used automatically when the dataset
