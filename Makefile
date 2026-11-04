@@ -18,7 +18,8 @@ help:
 	@echo "make install    - create venv and install requirements"
 	@echo "make train      - train RF / XGBoost / Isolation Forest + baseline"
 	@echo "make evaluate   - evaluate on the held-out test set -> artifacts/metrics.json"
-	@echo "make dashboard  - launch the Streamlit dashboard"
+	@echo "make dashboard  - launch the web dashboard (Flask + Chart.js) on :8501"
+	@echo "make dashboard-streamlit - launch the legacy Streamlit dashboard"
 	@echo "make webapp     - run the demo web service (port 8000)"
 	@echo "make traffic    - send normal test traffic to the local web service"
 	@echo "make test       - run unit tests"
@@ -36,6 +37,9 @@ evaluate:
 	$(PY) -m ddos.evaluate
 
 dashboard:
+	$(PY) webdash/app.py
+
+dashboard-streamlit:
 	$(STREAMLIT) run dashboard/app.py
 
 webapp:

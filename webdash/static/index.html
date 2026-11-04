@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ML DDoS Detection</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="shield">🛡️</span>
+      <div>
+        <h1>ML-Based DDoS Detection</h1>
+        <p class="sub">Flow-level detection in cloud networks · Random Forest · XGBoost · Isolation Forest vs threshold baseline</p>
+      </div>
+    </div>
+    <div class="status" id="statusPill">idle</div>
+  </header>
+
+  <!-- Controls -->
+  <section class="controls">
+    <label class="ctl">
+      <span>Model</span>
+      <select id="modelSelect"></select>
+    </label>
+
+    <div class="ctl">
+      <span>Traffic phase</span>
+      <div class="segment" id="phaseSeg">
+        <button data-phase="normal" class="active">Normal</button>
+        <button data-phase="surge">Surge</button>
+      </div>
+    </div>
+
+    <div class="ctl btns">
+      <button id="stepBtn" class="primary">▶ Step</button>
+      <button id="autoBtn">Auto</button>
+      <button id="resetBtn" class="ghost">↺ Reset</button>
+    </div>
+  </section>
+
+  <!-- KPI row -->
+  <section class="kpis">
+    <div class="kpi"><div class="kpi-label">Flows this window</div><div class="kpi-value" id="kpiFlows">—</div></div>
+    <div class="kpi"><div class="kpi-label">DDoS flows</div><div class="kpi-value danger" id="kpiDdos">—</div><div class="kpi-delta" id="kpiDdosPct"></div></div>
+    <div class="kpi"><div class="kpi-label">Suspicious flows</div><div class="kpi-value warn" id="kpiSusp">—</div></div>
+    <div class="kpi"><div class="kpi-label">Avg risk score</div><div class="kpi-value" id="kpiRisk">—</div></div>
+  </section>
+
+  <!-- Charts -->
+  <section class="grid-2">
+    <div class="card">
+      <h2>Detection timeline</h2>
+      <div class="chart-wrap"><canvas id="timelineChart"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>Risk vs packet rate</h2>
+      <div class="chart-wrap"><canvas id="scatterChart"></canvas></div>
+    </div>
+  </section>
+
+  <!-- Tables -->
+  <section class="grid-2">
+    <div class="card">
+      <h2>🚨 Alerts &amp; mitigation</h2>
+      <div class="table-wrap">
+        <table id="alertsTable">
+          <thead><tr><th>Time</th><th>Source IP</th><th>Risk</th><th>Action</th><th>Mode</th></tr></thead>
+          <tbody><tr class="empty"><td colspan="5">No alerts yet — switch to <b>Surge</b> and press <b>Step</b>.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Scored flows (current window)</h2>
+      <div class="table-wrap">
+        <table id="flowsTable">
+          <thead><tr><th>Source IP</th><th>Class</th><th>Risk</th><th>Prob</th><th>Action</th><th>pkt/s</th><th>SYN/ACK</th></tr></thead>
+          <tbody><tr class="empty"><td colspan="7">Press <b>Step</b> to capture and score a window.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Model comparison -->
+  <section class="card">
+    <h2>Model comparison <span class="muted">(held-out test set)</span></h2>
+    <div class="grid-2">
+      <div class="table-wrap">
+        <table id="metricsTable">
+          <thead><tr><th>Model</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1</th><th>FPR</th><th>Latency ms</th></tr></thead>
+          <tbody><tr class="empty"><td colspan="7">Loading…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="chart-wrap"><canvas id="metricsChart"></canvas></div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span id="footNote">Simulation mode</span> · controlled, logged mitigation (dry-run) · RVCE CSE · Cloud Computing ELP
+  </footer>
+</body>
+</html>

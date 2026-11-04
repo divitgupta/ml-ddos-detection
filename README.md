@@ -91,7 +91,10 @@ ml-ddos-detection/
 │   ├── live.py            on-EC2 capture→score→mitigate→CloudWatch loop
 │   ├── mitigation.py      controlled, logged mitigation (dry-run by default)
 │   └── cloud_sync.py      S3 + CloudWatch (no-op off-cloud)
-├── dashboard/app.py     Streamlit dashboard
+├── webdash/             web dashboard — Flask JSON API + HTML/CSS/JS + Chart.js
+│   ├── app.py             Flask server (serves the page + /api/* endpoints)
+│   └── static/            index.html, style.css, app.js
+├── dashboard/app.py     legacy Streamlit dashboard (optional)
 ├── webapp/app.py        the monitored demo web service
 ├── tools/traffic_gen.py controlled, authorised test-traffic generator
 ├── infra/               Terraform: VPC, SG, EC2, IAM, S3, CloudWatch
@@ -107,7 +110,7 @@ cd ml-ddos-detection
 make install          # creates .venv and installs requirements
 make train            # trains the 3 models + baseline into artifacts/
 make evaluate         # writes artifacts/metrics.json and prints the table
-make dashboard        # opens the Streamlit dashboard on http://localhost:8501
+make dashboard        # web dashboard (Flask + Chart.js) on http://localhost:8501
 ```
 
 In the dashboard: pick a model, switch **Traffic phase** to **surge**, press
