@@ -1,0 +1,29 @@
+# Project configuration. All keys are optional; defaults live in src/ddos/config.py.
+
+# "synthetic" runs anywhere with no download. Switch to "cicddos2019" after
+# placing the dataset CSVs in data/raw/.
+dataset_source: synthetic
+
+synthetic:
+  n_benign: 12000
+  n_attack: 6000
+  random_state: 42
+
+split:
+  test_size: 0.20
+  val_size: 0.20        # fraction of the train remainder used for validation
+  random_state: 42
+  stratify: true
+
+# Fixed-threshold baseline the ML models are compared against.
+threshold:
+  packet_rate: 5000.0        # pkt/s
+  byte_rate: 4000000.0       # B/s
+  conn_frequency: 200.0      # conn/s
+  syn_ack_ratio: 3.0
+
+# How a model probability maps to class + mitigation band.
+risk:
+  suspicious_threshold: 0.50
+  attack_threshold: 0.80
+  mitigate_threshold: 0.90

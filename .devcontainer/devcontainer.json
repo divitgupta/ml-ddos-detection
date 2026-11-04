@@ -1,0 +1,21 @@
+{
+  "name": "ML DDoS Detection",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "features": {
+    "ghcr.io/devcontainers/features/common-utils:2": {}
+  },
+  "forwardPorts": [8501, 8000],
+  "portsAttributes": {
+    "8501": { "label": "Dashboard", "onAutoForward": "openBrowser" },
+    "8000": { "label": "Web service", "onAutoForward": "silent" }
+  },
+  "postCreateCommand": "bash .devcontainer/postCreate.sh",
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python"],
+      "settings": {
+        "python.defaultInterpreterPath": "/usr/local/bin/python"
+      }
+    }
+  }
+}

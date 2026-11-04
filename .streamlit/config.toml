@@ -1,0 +1,11 @@
+# Streamlit settings that make the dashboard work behind a reverse proxy such as
+# GitHub Codespaces' forwarded ports (and also fine locally).
+[server]
+headless = true
+address = "0.0.0.0"
+port = 8501
+enableCORS = false
+enableXsrfProtection = false
+
+[browser]
+gatherUsageStats = false

@@ -1,0 +1,122 @@
+#!/bin/bash
+# EC2 bootstrap (Amazon Linux 2023). Runs once at first boot.
+# OS-level setup only; the application code is shipped by scripts/deploy_app.sh.
+set -euxo pipefail
+
+exec > >(tee /var/log/ddos-bootstrap.log) 2>&1
+
+PROJECT="${project}"
+REGION="${region}"
+BUCKET="${bucket}"
+LOG_GROUP="${log_group}"
+APP_DIR="/opt/ddos"
+
+# --- swap (t2.micro has only 1 GB RAM) -------------------------------------
+# A 2 GB swap file keeps model training and the dashboard from OOM-killing.
+if [ ! -f /swapfile ]; then
+  dd if=/dev/zero of=/swapfile bs=1M count=2048
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
+# --- system packages -------------------------------------------------------
+dnf -y update
+dnf -y install python3 python3-pip python3-devel gcc git tar gzip \
+               wireshark-cli libgomp amazon-cloudwatch-agent
+
+# Allow non-root capture with dumpcap (so the detector service need not be root).
+groupadd -f wireshark || true
+usermod -aG wireshark ec2-user || true
+chgrp wireshark /usr/bin/dumpcap || true
+chmod 750 /usr/bin/dumpcap || true
+setcap cap_net_raw,cap_net_admin+eip /usr/bin/dumpcap || true
+
+# --- app directory + shared environment file -------------------------------
+mkdir -p "$APP_DIR"
+chown -R ec2-user:ec2-user "$APP_DIR"
+
+cat > /etc/ddos.env <<EOF
+DDOS_AWS_REGION=$REGION
+DDOS_S3_BUCKET=$BUCKET
+DDOS_LOG_GROUP=$LOG_GROUP
+DDOS_PROJECT=$PROJECT
+PYTHONPATH=$APP_DIR/src
+EOF
+
+# --- CloudWatch agent: ship bootstrap + app logs ---------------------------
+cat > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json <<EOF
+{
+  "agent": { "region": "$REGION" },
+  "logs": {
+    "logs_collected": {
+      "files": {
+        "collect_list": [
+          { "file_path": "/var/log/ddos-bootstrap.log",
+            "log_group_name": "$LOG_GROUP", "log_stream_name": "bootstrap" },
+          { "file_path": "$APP_DIR/artifacts/mitigation_log.jsonl",
+            "log_group_name": "$LOG_GROUP", "log_stream_name": "mitigation" },
+          { "file_path": "/var/log/ddos-detector.log",
+            "log_group_name": "$LOG_GROUP", "log_stream_name": "detector" }
+        ]
+      }
+    }
+  }
+}
+EOF
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
+  -a fetch-config -m ec2 -s \
+  -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json || true
+
+# --- systemd units (started by deploy_app.sh once code + venv exist) -------
+cat > /etc/systemd/system/ddos-webapp.service <<EOF
+[Unit]
+Description=ML-DDoS demo web service
+After=network.target
+[Service]
+User=ec2-user
+EnvironmentFile=/etc/ddos.env
+WorkingDirectory=$APP_DIR
+ExecStart=$APP_DIR/.venv/bin/gunicorn -w 2 -b 0.0.0.0:8000 webapp.app:app
+Restart=always
+[Install]
+WantedBy=multi-user.target
+EOF
+
+cat > /etc/systemd/system/ddos-dashboard.service <<EOF
+[Unit]
+Description=ML-DDoS Streamlit dashboard
+After=network.target
+[Service]
+User=ec2-user
+EnvironmentFile=/etc/ddos.env
+WorkingDirectory=$APP_DIR
+ExecStart=$APP_DIR/.venv/bin/streamlit run dashboard/app.py --server.address 0.0.0.0 --server.port 8501 --server.headless true
+Restart=always
+[Install]
+WantedBy=multi-user.target
+EOF
+
+cat > /etc/systemd/system/ddos-detector.service <<EOF
+[Unit]
+Description=ML-DDoS live capture + detection loop
+After=network.target ddos-webapp.service
+[Service]
+User=ec2-user
+EnvironmentFile=/etc/ddos.env
+WorkingDirectory=$APP_DIR
+ExecStart=$APP_DIR/.venv/bin/python -m ddos.live --interface eth0 --window 5
+Restart=always
+StandardOutput=append:/var/log/ddos-detector.log
+StandardError=append:/var/log/ddos-detector.log
+[Install]
+WantedBy=multi-user.target
+EOF
+
+touch /var/log/ddos-detector.log
+chown ec2-user:ec2-user /var/log/ddos-detector.log
+systemctl daemon-reload
+
+echo "BOOTSTRAP_COMPLETE" > "$APP_DIR/.bootstrap_done"
+chown ec2-user:ec2-user "$APP_DIR/.bootstrap_done"
