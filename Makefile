@@ -12,12 +12,16 @@ else
 endif
 export PYTHONPATH := src
 
-.PHONY: help install train evaluate dashboard webapp traffic test clean
+.PHONY: help install train evaluate datasets train-all train-cv benchmark dashboard webapp traffic test clean
 
 help:
 	@echo "make install    - create venv and install requirements"
-	@echo "make train      - train RF / XGBoost / Isolation Forest + baseline"
-	@echo "make evaluate   - evaluate on the held-out test set -> artifacts/metrics.json"
+	@echo "make datasets   - profile every dataset in data/raw/"
+	@echo "make train-all  - train + benchmark the 10 models, ensemble and attack-type model"
+	@echo "make train-cv   - same, with 5-fold CV for model selection (does not change active models)"
+	@echo "make benchmark  - print the benchmark of the active models"
+	@echo "make train      - (legacy v1) train RF / XGBoost / Isolation Forest + baseline"
+	@echo "make evaluate   - (legacy v1) evaluate -> artifacts/metrics.json"
 	@echo "make dashboard  - launch the web dashboard (Flask + Chart.js) on :8501"
 	@echo "make dashboard-streamlit - launch the legacy Streamlit dashboard"
 	@echo "make webapp     - run the demo web service (port 8000)"
@@ -36,6 +40,18 @@ train:
 evaluate:
 	$(PY) -m ddos.evaluate
 
+datasets:
+	$(PY) -m ddos.dataset_loader
+
+train-all:
+	$(PY) -m ddos.model_trainer
+
+train-cv:
+	$(PY) -m ddos.model_trainer --method cv5 --no-activate
+
+benchmark:
+	$(PY) -m ddos.model_trainer --report
+
 dashboard:
 	$(PY) webdash/app.py
 
@@ -53,4 +69,5 @@ test:
 
 clean:
 	rm -f artifacts/*.joblib artifacts/*.json artifacts/*.jsonl
+	rm -rf artifacts/models artifacts/runs
 	find . -name __pycache__ -type d -prune -exec rm -rf {} +

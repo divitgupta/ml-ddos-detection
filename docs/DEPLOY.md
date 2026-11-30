@@ -4,7 +4,7 @@ This takes the project from nothing to a running dashboard on an AWS EC2 server,
 staying inside the Free Tier (~$0 for an eligible account). Follow it top to
 bottom. Commands run on your Mac unless it says "on the host".
 
-Rough time: 30–45 min the first time. Teardown at the end is one command.
+Rough time: 45–60 min the first time, about half of it model training on the server. Teardown at the end is one command.
 
 ---
 
@@ -122,10 +122,27 @@ From the project root (not `infra/`):
 cd ..
 scripts/deploy_app.sh "$(cd infra && terraform output -raw public_ip)" ml-ddos-key.pem
 ```
-This waits for the server's first-boot setup, copies the code, installs
-dependencies, **trains the models on the server**, and starts three services
-(web app, dashboard, live detector). It takes a few minutes (slower on
-`t2.micro` — that's expected).
+This waits for the server's first-boot setup, then:
+
+1. copies the code, the dashboard and the CIC-DDoS2019 sample (about 6 MB compressed);
+2. installs Python 3.11 and the requirements in `/opt/ddos/.venv`;
+3. **trains the models on the server**: the legacy v1 models, then the 10 models
+   plus the ensemble on the 28-feature schema;
+4. starts three services: the web app (:8000), the dashboard (:8501, the Flask
+   dashboard) and the live detector, which captures on the server's real
+   network interface.
+
+Expect **20–30 minutes** on `t2.micro`, mostly model training. The 2 GB swap
+file keeps it from running out of memory, which also makes it slow. At the end
+the script prints a line like:
+```
+CAPTURE INTERFACE: enX0   (type this into the dashboard's Live (TShark) interface box)
+```
+Note that name. Amazon Linux 2023 names the interface `enX0` or `ens5`, not
+always `eth0`.
+
+The script is safe to run again after a code change. It restarts the services
+so they pick up the new code.
 
 ---
 
@@ -136,23 +153,45 @@ In your browser (works only from the IP you set in `admin_cidr`):
 - **Dashboard:** `http://<public_ip>:8501`
 - **Web service:** `http://<public_ip>:8000`
 
-In the dashboard: pick a model, switch **Traffic phase → surge**, press **Step**
-(or toggle **Auto**) and watch detection, alerts, and the mitigation log fill in.
+In the dashboard (**Live Detection** page), run the six-step demo:
+
+1. **Target environment**: Banking, Healthcare or Military.
+2. **ML model**: e.g. XGBoost or Ensemble.
+3. **▶ Start traffic**: normal flows, banner green.
+4. Choose an **attack scenario**, then **⚡ Launch DDoS attack**: simulated attack
+   flows are added and ramp up over four windows.
+5. **Observe**: the banner turns red only if the model classifies the flows as
+   DDoS. Alerts and dry-run mitigation actions appear.
+6. **■ Stop attack**: back to green.
+
+The other five pages (PCAP Analysis, Dataset Manager, Model Training, Model
+Comparison, Reports) work the same as on a laptop. Training a new version on
+`t2.micro` is slow, so prefer to train on a laptop for experiments.
 
 ---
 
 ## 8. Run the live demo (optional, the "real" version)
 
-The server is already capturing its own traffic. To drive it from your Mac
-(authorised — it's your own server):
+**Live capture in the dashboard.** Traffic source → **Live (TShark)**, type the
+capture interface printed in step 6 (e.g. `enX0`), then **▶ Start traffic**.
+The flows are the server's own real traffic.
+
+**Send controlled traffic** from your Mac (authorised: it's your own server):
 ```bash
 # gentle, normal load
 python tools/traffic_gen.py --url http://<public_ip>:8000/ --mode normal --duration 30 --yes
-# a controlled surge — the detector should flag it and the CloudWatch alarm fires
+# a controlled HTTP surge
 python tools/traffic_gen.py --url http://<public_ip>:8000/ --mode surge  --duration 30 --yes
 ```
-Watch the dashboard react, then check CloudWatch (Console → CloudWatch →
-Dashboards → `ml-ddos-detection-dashboard`).
+The surge is an HTTP load, and HTTP floods are not in the CIC-DDoS2019
+training data. Report what the model says: supervised models may flag little
+of it, while Isolation Forest is more likely to mark it suspicious. To show
+detection on top of real captured traffic, keep the Live source and press
+**⚡ Launch DDoS attack**. The added flows are labelled *simulated*.
+
+The **detector service** scores the server's traffic every 5 s in the
+background, writes dry-run mitigation entries and publishes counts to
+CloudWatch (Console → CloudWatch → Dashboards → `ml-ddos-detection-dashboard`).
 
 Full demo script: [runbook.md](runbook.md).
 
@@ -196,6 +235,19 @@ warned instantly if anything slips outside Free Tier. And remember step 9.
 - **Dashboard slow / crashes** → `t2.micro` is small; the 2 GB swap handles it but
   it's not fast. Fine for a demo; bump `instance_type` (will leave Free Tier) only
   if you need speed.
+- **The model list says "No models — run make train-all"** → training did not
+  finish (e.g. the SSH session dropped). Re-run `scripts/deploy_app.sh`; it is
+  safe to run twice.
+- **Live (TShark) says "permission denied" or "no such device"** → check the
+  interface name with `ip route show default` on the host (the word after `dev`)
+  and type that into the dashboard.
 - **SSH in to look around:** `ssh -i ml-ddos-key.pem ec2-user@<public_ip>`, then
-  `sudo systemctl status ddos-dashboard` or
+  `sudo systemctl status ddos-dashboard`,
+  `sudo journalctl -u ddos-dashboard -n 50`,
+  `tail -f /var/log/ddos-detector.log` (capture problems show up there as
+  `[live] capture failed on …`) or
   `tail -f /opt/ddos/artifacts/mitigation_log.jsonl`.
+- **Want the old Streamlit dashboard instead?** It is still in
+  `dashboard/app.py`. `deploy_app.sh` replaces it with the Flask dashboard
+  through `/etc/systemd/system/ddos-dashboard.service.d/override.conf`. Delete
+  that file, then run `sudo systemctl daemon-reload && sudo systemctl restart ddos-dashboard`.
