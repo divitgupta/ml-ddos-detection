@@ -1,164 +1,130 @@
 """Traffic capture: turn live packets (via TShark) into flow-level features.
 
-On the EC2 host, TShark sniffs the interface and emits per-packet fields. We
-aggregate packets into flows keyed by (src_ip, dst_ip, dst_port, protocol) over a
-fixed time window, then compute the FEATURE_COLUMNS for each flow.
-
-This produces exactly the same schema as the offline dataset, so the detector
-treats live flows and dataset flows identically.
+TShark emits per-packet fields; feature_extractor.flows_from_packets groups them
+into bi-directional flows and computes the canonical 28 features (plus the legacy
+14 for the v1 models). The same reader is used for PCAP files, so live, recorded
+and dataset flows all share one schema.
 
 If TShark is unavailable (e.g. on a dev laptop without capture rights), use
-`simulate_window()` to emit synthetic flows for the demo instead.
+`simulate_window()` to emit flows for the demo instead.
 """
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
-from collections import defaultdict
 from pathlib import Path
-from dataclasses import dataclass, field
 
 import pandas as pd
 
+from .feature_extractor import flows_from_packets
 from .features import FEATURE_COLUMNS, LABEL_COLUMN
 
-# TShark fields we pull per packet. -T fields keeps it parse-friendly.
+# TShark fields pulled per packet. Lengths give payload bytes (headers excluded),
+# ports identify the flow and the service, flags feed the TCP flag counts.
 TSHARK_FIELDS = [
     "frame.time_epoch",
     "ip.src",
     "ip.dst",
     "ip.proto",
+    "ip.len",
+    "ip.hdr_len",
+    "ipv6.src",
+    "ipv6.dst",
+    "ipv6.nxt",
+    "ipv6.plen",
     "frame.len",
+    "tcp.srcport",
     "tcp.dstport",
+    "tcp.len",
+    "udp.srcport",
     "udp.dstport",
+    "udp.length",
     "tcp.flags.syn",
     "tcp.flags.ack",
+    "tcp.flags.fin",
+    "tcp.flags.reset",
+    "tcp.flags.push",
 ]
 
 
 _MAC_TSHARK = "/Applications/Wireshark.app/Contents/MacOS/tshark"
 
 
+def tshark_path() -> str | None:
+    found = shutil.which("tshark")
+    if found:
+        return found
+    return _MAC_TSHARK if os.path.exists(_MAC_TSHARK) else None
+
+
 def tshark_available() -> bool:
-    import os
-
-    return shutil.which("tshark") is not None or os.path.exists(_MAC_TSHARK)
+    return tshark_path() is not None
 
 
-@dataclass
-class _FlowAgg:
-    first_ts: float
-    last_ts: float
-    packets: int = 0
-    bytes: int = 0
-    syn: int = 0
-    ack: int = 0
-    dst_ports: set = field(default_factory=set)
-    proto: int = 0
-    src_ip: str = ""
+def tshark_command(source_args: list[str]) -> list[str]:
+    """Build a TShark command that prints TSHARK_FIELDS, tab-separated.
+
+    `source_args` selects the input: ["-i", "en0", "-a", "duration:5"] for live
+    capture or ["-r", "file.pcap"] for a recording. occurrence=f keeps only the
+    first value of a repeated field (e.g. the outer IP header of an ICMP error),
+    so every line has exactly one value per field.
+    """
+    tshark = tshark_path()
+    if tshark is None:
+        raise RuntimeError("TShark not found; install Wireshark/tshark.")
+    cmd = [tshark, *source_args, "-T", "fields",
+           "-E", "separator=/t", "-E", "occurrence=f", "-E", "header=n"]
+    for fld in TSHARK_FIELDS:
+        cmd += ["-e", fld]
+    return cmd
 
 
-def _finalize(agg: _FlowAgg, window_seconds: float, conns_from_src: int) -> dict:
-    duration = max(agg.last_ts - agg.first_ts, 1e-3)
-    packet_rate = agg.packets / duration
-    byte_rate = agg.bytes / duration
-    mean_pkt = agg.bytes / max(agg.packets, 1)
-    return {
-        "src_ip": agg.src_ip,
-        "flow_duration": duration,
-        "packet_rate": packet_rate,
-        "byte_rate": byte_rate,
-        "mean_packet_size": mean_pkt,
-        "packet_count": float(agg.packets),
-        "byte_count": float(agg.bytes),
-        "conn_frequency": conns_from_src / max(window_seconds, 1e-3),
-        "syn_count": float(agg.syn),
-        "ack_count": float(agg.ack),
-        "syn_ack_ratio": agg.syn / (agg.ack + 1.0),
-        "unique_dst_ports": float(len(agg.dst_ports)),
-        "is_tcp": int(agg.proto == 6),
-        "is_udp": int(agg.proto == 17),
-        "is_icmp": int(agg.proto == 1),
-    }
+def parse_tshark_lines(lines):
+    """Yield one dict per TShark output line; malformed lines are skipped."""
+    n = len(TSHARK_FIELDS)
+    for line in lines:
+        parts = line.rstrip("\r\n").split("\t")
+        if len(parts) == n:
+            yield dict(zip(TSHARK_FIELDS, parts))
 
 
 def aggregate_packets(rows: list[dict], window_seconds: float) -> pd.DataFrame:
-    """Aggregate parsed packet rows into a flow-feature dataframe."""
-    flows: dict[tuple, _FlowAgg] = {}
-    conns_per_src: dict[str, set] = defaultdict(set)
+    """Aggregate parsed packet rows into a flow-feature dataframe.
 
-    for r in rows:
-        src = r.get("ip.src") or ""
-        dst = r.get("ip.dst") or ""
-        if not src or not dst:
-            continue
-        try:
-            ts = float(r.get("frame.time_epoch") or 0.0)
-            proto = int(r.get("ip.proto") or 0)
-            length = int(float(r.get("frame.len") or 0))
-        except ValueError:
-            continue
-        dport = r.get("tcp.dstport") or r.get("udp.dstport") or "0"
-        syn = 1 if str(r.get("tcp.flags.syn") or "0") in ("1", "True") else 0
-        ack = 1 if str(r.get("tcp.flags.ack") or "0") in ("1", "True") else 0
-
-        key = (src, dst, dport, proto)
-        conns_per_src[src].add(key)
-        if key not in flows:
-            flows[key] = _FlowAgg(first_ts=ts, last_ts=ts, proto=proto, src_ip=src)
-        agg = flows[key]
-        agg.last_ts = max(agg.last_ts, ts)
-        agg.first_ts = min(agg.first_ts, ts)
-        agg.packets += 1
-        agg.bytes += length
-        agg.syn += syn
-        agg.ack += ack
-        agg.dst_ports.add(dport)
-
-    records = [
-        _finalize(agg, window_seconds, len(conns_per_src[agg.src_ip]))
-        for agg in flows.values()
-    ]
-    if not records:
-        return pd.DataFrame(columns=["src_ip"] + FEATURE_COLUMNS)
-    df = pd.DataFrame(records)
-    return df[["src_ip"] + FEATURE_COLUMNS]
+    Columns: src_ip, dst_ip, src_port, dst_port, protocol, the 28 canonical
+    features and the legacy features. df.attrs carries the packet count and how
+    many single-packet flows were left out.
+    """
+    batch = flows_from_packets(rows, window_seconds)
+    df = batch.flows
+    df.attrs.update(packets=batch.packets, skipped_short=batch.skipped_short,
+                    protocol_packets=batch.protocol_packets)
+    return df
 
 
 def capture_window(
     interface: str = "eth0",
     window_seconds: float = 5.0,
-    bpf_filter: str = "ip",
+    bpf_filter: str = "ip or ip6",
 ) -> pd.DataFrame:
     """Capture one window of traffic with TShark and return flow features.
 
     Requires TShark and capture privileges. Raises RuntimeError if unavailable.
     """
-    tshark = shutil.which("tshark") or _MAC_TSHARK
-    cmd = [
-        tshark,
-        "-i", interface,
-        "-a", f"duration:{window_seconds}",
-        "-f", bpf_filter,
-        "-T", "fields",
-        "-E", "separator=,",
-        "-E", "header=n",
-    ]
-    for fld in TSHARK_FIELDS:
-        cmd += ["-e", fld]
-
+    cmd = tshark_command(["-i", interface, "-a", f"duration:{window_seconds}", "-f", bpf_filter])
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=window_seconds + 15)
     except FileNotFoundError as e:
         raise RuntimeError("TShark not found; install Wireshark/tshark.") from e
-
-    rows = []
-    for line in proc.stdout.strip().splitlines():
-        parts = line.split(",")
-        if len(parts) != len(TSHARK_FIELDS):
-            continue
-        rows.append(dict(zip(TSHARK_FIELDS, parts)))
+    rows = list(parse_tshark_lines(proc.stdout.splitlines()))
+    if not rows and proc.returncode != 0:
+        # e.g. "You don't have permission to capture on that device" (macOS: install
+        # Wireshark's ChmodBPF; Linux: add the user to the wireshark group).
+        lines = [ln.strip() for ln in proc.stderr.splitlines() if ln.strip()]
+        reason = next((ln for ln in lines if "permission" in ln.lower()), lines[0] if lines else f"exit {proc.returncode}")
+        raise RuntimeError(reason.removeprefix("tshark: "))
     return aggregate_packets(rows, window_seconds)
 
 
@@ -238,8 +204,25 @@ def real_window(
     return out[["src_ip"] + FEATURE_COLUMNS]
 
 
-def next_window(n_flows: int = 40, attack_fraction: float = 0.0, random_state: int | None = None):
-    """Real flows if a live sample exists, otherwise synthetic — same schema."""
+_GENERATOR = None
+
+
+def next_window(n_flows: int = 40, attack_fraction: float = 0.0, random_state: int | None = None,
+                environment: str = "banking"):
+    """A window of flows for callers that only know an attack fraction.
+
+    Uses the profile generator (real hold-out flows, canonical + legacy columns)
+    when available; otherwise the legacy live sample, then synthetic flows.
+    """
+    global _GENERATOR
+    from .traffic_profiles import MIXED, default_generator
+
+    if _GENERATOR is None:
+        _GENERATOR = default_generator(seed=random_state) or False
+    if _GENERATOR:
+        n_attack = int(round(n_flows * attack_fraction))
+        df, _ = _GENERATOR.window(environment, n_flows - n_attack, MIXED if n_attack else None, n_attack)
+        return df
     w = real_window(n_flows, attack_fraction, random_state)
     if w is not None and len(w):
         return w

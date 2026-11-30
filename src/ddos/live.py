@@ -42,7 +42,14 @@ def run(interface: str, window: float, model: str, simulate: bool) -> None:
                 frac = 0.5 if int(phase_toggle) % 12 >= 6 else 0.0
                 flows = next_window(n_flows=40, attack_fraction=frac)
             else:
-                flows = capture_window(interface=interface, window_seconds=window)
+                try:
+                    flows = capture_window(interface=interface, window_seconds=window)
+                except RuntimeError as e:
+                    # e.g. a wrong interface name or no capture permission: report it
+                    # and keep trying instead of crash-looping the systemd service.
+                    print(f"[live] capture failed on {interface}: {e}", flush=True)
+                    time.sleep(window)
+                    continue
                 if "src_ip" not in flows:
                     flows.insert(0, "src_ip", "unknown")
 

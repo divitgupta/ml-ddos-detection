@@ -12,6 +12,8 @@ data/raw/*
 !data/raw/cicddos2019_sample.csv
 data/processed/*
 !data/processed/.gitkeep
+# Uploaded PCAP files and their processed windows (can contain private traffic)
+data/uploads/
 artifacts/*
 !artifacts/.gitkeep
 

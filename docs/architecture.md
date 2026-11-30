@@ -3,73 +3,101 @@
 ## 1. Design goal
 
 Capture traffic from a cloud-hosted service, turn it into flow-level features,
-and classify each flow with machine learning instead of a single threshold. The
-**same preprocessing pipeline** is used offline (training) and online (live
-detection), so the model sees the same kind of input in both.
+and classify each flow with machine learning instead of a single threshold.
+The **same feature pipeline** is used offline (training on datasets) and online
+(live capture, PCAP files, simulated traffic), so a model sees the same kind of
+input in both.
+
+Training and inference are separate pipelines that meet in the **model registry**:
+
+```
+TRAINING   CSV datasets ─▶ dataset_loader ─▶ dataset_preprocessor ─▶ model_trainer ─▶ model_evaluator
+                                                                                          │
+                                                                                          ▼
+                                                                                   model_registry
+                                                                                          │
+INFERENCE  TShark │ PCAP │ synthetic ─▶ feature_extractor ─▶ predictor (active version) ◀─┘
+                                                              │
+                                                              ▼
+                                                 risk.assess ─▶ dashboard · mitigation (dry-run) · CloudWatch
+```
 
 ## 2. Components
 
 | Layer | Component | Module |
 |---|---|---|
 | Hosting | EC2 web service in a dedicated VPC | `webapp/app.py`, `infra/` |
-| Capture | TShark → per-packet fields → flows | `ddos/capture.py` |
-| Features | 14 flow-level features, one schema | `ddos/features.py` |
-| Data | synthetic generator or CIC-DDoS2019 | `ddos/synthetic.py`, `ddos/dataset.py` |
-| Preprocess | clean → imbalance report → split → scale | `ddos/preprocess.py` |
-| Models | RF, XGBoost, Isolation Forest, baseline | `ddos/models.py` |
-| Scoring | probability → class, risk, action | `ddos/risk.py`, `ddos/detector.py` |
-| Live loop | capture → score → mitigate → metrics | `ddos/live.py` |
-| Mitigation | controlled, logged, dry-run default | `ddos/mitigation.py` |
+| Capture | TShark → per-packet fields (IPv4 and IPv6) | `ddos/capture.py` |
+| PCAP files | Validation, 5 s windows, summary, background jobs | `ddos/pcap_processor.py` |
+| Features | 28-feature canonical schema; packets → bidirectional flows; CICFlowMeter mapping | `ddos/features.py`, `ddos/feature_extractor.py` |
+| Datasets | Discovery, profiling, per-family adapters, label normalisation, combining | `ddos/dataset_loader.py`, `ddos/dataset_preprocessor.py` |
+| Training | 10 models + ensemble + attack-type model; hold-out first, optional 5-fold CV | `ddos/model_trainer.py`, `ddos/estimators.py` |
+| Evaluation | 11 metrics, ROC/PR curves, latency, throughput, recall by family | `ddos/model_evaluator.py` |
+| Registry | Versioned pipelines + schema + config + metrics; one active version per model | `ddos/model_registry.py` |
+| Inference | Schema check → pipeline → probability → class, risk, action, attack type | `ddos/predictor.py`, `ddos/risk.py` |
+| Simulation | Banking / Healthcare / Military streams; SYN, UDP, ICMP, HTTP floods | `ddos/traffic_profiles.py`, `config/profiles.yaml` |
+| Live loop (EC2) | capture → score → mitigate → CloudWatch, every 5 s | `ddos/live.py`, `ddos/detector.py` |
+| Mitigation | Controlled, logged, dry-run by default | `ddos/mitigation.py` |
 | Cloud | S3 artifacts + CloudWatch metrics/logs | `ddos/cloud_sync.py` |
-| UI | Streamlit dashboard | `dashboard/app.py` |
+| UI | Six-page dashboard: Flask JSON API + HTML/CSS/JS + Chart.js | `webdash/` |
+| Legacy | v1 training (14 features) and the Streamlit dashboard | `ddos/train.py`, `ddos/evaluate.py`, `dashboard/app.py` |
 
 ## 3. The flow-feature schema (the contract)
 
-Fourteen features, computed identically offline and live
-(`ddos/features.FEATURE_COLUMNS`):
+28 features in a fixed order (`ddos.features.FEATURE_COLUMNS_V2`):
 
-- Volume: `flow_duration`, `packet_rate`, `byte_rate`, `mean_packet_size`,
-  `packet_count`, `byte_count`
-- Behaviour: `conn_frequency`, `syn_count`, `ack_count`, `syn_ack_ratio`,
-  `unique_dst_ports`
-- Protocol one-hot: `is_tcp`, `is_udp`, `is_icmp`
+- Flow (7): duration, packets/s, bytes/s, forward and backward packets and bytes
+- Packet (5): payload length mean, std, max, min; average packet size
+- TCP flags (5): SYN, ACK, FIN, RST, PSH counts
+- UDP (2): UDP packet count, UDP byte rate
+- Timing (4): inter-arrival time mean, std, max, min
+- Rates (2): forward and backward packets/s
+- Protocol (3): `is_tcp`, `is_udp`, `is_icmp` (from IANA numbers 6, 17, 1)
 
-Reading these **together** is what lets the models separate a legitimate spike
-(high rate, normal SYN/ACK, large packets) from a flood (high rate, skewed
-SYN/ACK, tiny packets, port spray), and catch a low-and-slow attack (modest rate,
-elevated connection frequency, short flows) that no single threshold trips.
+Definitions, units, the protocol encoding and per-dataset availability are in
+[features.md](features.md). IP addresses, ports, the industry profile and the
+flow's origin travel with each flow as metadata and are **never** model inputs.
+
+Reading the features **together** is what lets a model tell a legitimate spike
+(high rate, normal sizes, both directions active) from a flood (high rate, tiny
+or uniform payloads, one direction, regular timing), and catch floods that
+never cross a fixed per-flow rate.
 
 ## 4. No data leakage
 
-`preprocess.split_and_scale()` enforces the ordering the synopsis calls for:
+`model_trainer` enforces this order:
 
 ```
-clean → imbalance report → train/val/test split → fit StandardScaler on TRAIN ONLY
-→ transform val/test with that fitted scaler
+combine datasets ─▶ drop flows with < 2 packets ─▶ drop duplicate rows
+  ─▶ split off the FINAL TEST SET (stratified / grouped / time / cross-dataset)
+  ─▶ [optional 5-fold CV on the training part only → choose hyper-parameters]
+  ─▶ fit the pipeline on the whole training part ─▶ evaluate once on the test set
 ```
 
-The scaler is never fit on validation or test data. Tree models (RF, XGBoost)
-train on the raw unscaled features (they are scale-invariant); the Isolation
-Forest trains on the scaled features and on the **benign** rows only, learning a
-"normal" profile and flagging deviations.
-
-**Feature selection (efficiency).** After the split, training drops zero-variance
-features and ranks the rest by Random Forest importance, keeping those that cover
-99% of the importance mass (on CIC-DDoS2019: 9 of 14). The ML models train and
-score on this reduced set; the threshold baseline still reads all features. The
-selected list is stored in `metadata.json` and the detector uses it at inference,
-so training and live scoring stay aligned.
+- Each model is one scikit-learn `Pipeline`: median imputer → (`log1p` +
+  `StandardScaler` for SVM, KNN, LR, NB and Isolation Forest) → model. Every
+  step is fit on training rows only, inside each CV fold as well.
+- Isolation Forest is fit on **benign** training rows only. Its alert threshold
+  is the 95th percentile of benign *validation* scores.
+- Tests check that no row appears in both train and test, and that CV folds
+  never contain test rows.
+- CV results are reported as *Validation (5-fold CV)*. Only the hold-out
+  produces *Final test* numbers.
 
 ## 5. Offline vs online
 
-- **Offline (laptop / EC2):** `train.py` fits the models and saves
-  `artifacts/*.joblib` + the fitted scaler + `metadata.json`. `evaluate.py`
-  measures accuracy, precision, recall, F1, false-positive rate, per-attack
-  recall and per-flow detection latency into `metrics.json`.
-- **Online (EC2):** `live.py` captures a window with TShark, builds the same
-  feature rows, loads the saved models + scaler via `detector.py`, scores every
-  flow, logs a controlled mitigation action for high-risk source IPs, and
-  publishes per-window counts + mean risk to CloudWatch.
+- **Offline (laptop, Codespace or EC2):** `python -m ddos.model_trainer`
+  (`make train-all`) reads `config/training.yaml`, trains every model and
+  writes a new registry version: `artifacts/models/<model>/<version>/` with
+  `pipeline.joblib`, `schema.json`, `config.json` and `metrics.json`. It also
+  writes `artifacts/benchmark.json`, a record of the run in `artifacts/runs/`,
+  and the hold-out flows the simulator replays (`artifacts/holdout_flows.joblib`).
+  The Model Training page runs the same code in a background job.
+- **Online:** the dashboard and the EC2 live loop call `Predictor`, which
+  loads the **active** version of the chosen model and checks that the incoming
+  columns match the saved schema. It converts features to the definitions the
+  model was trained on (e.g. TCP flags as 0/1 presence for CIC-trained models),
+  then scores. Flagged flows also get an attack family from the attack-type model.
 
 ## 6. AWS mapping
 
@@ -82,12 +110,20 @@ so training and live scoring stay aligned.
 | Storage | S3 (private, versioned, encrypted) | `storage.tf` |
 | Monitoring | CloudWatch logs, alarm, dashboard | `monitoring.tf` |
 
+On the host, three systemd services run: `ddos-webapp` (:8000),
+`ddos-dashboard` (the Flask dashboard on :8501) and `ddos-detector` (the live
+loop). `scripts/deploy_app.sh` ships the code, trains the models and starts them.
+
 ## 7. Data flow (one window, live)
 
 ```
-packets ──tshark──▶ parsed fields ──aggregate──▶ flow rows ──scaler/detector──▶
-  probabilities ──risk.assess──▶ class + risk + action
-      │                                   │
-      ├── CloudWatch custom metrics        └── mitigation.jsonl (audit log) ──▶ CloudWatch
-      └── dashboard tables + charts
+packets ──tshark──▶ parsed fields ──flows_from_packets──▶ 28-feature flow rows
+   ──predictor (active pipeline)──▶ probabilities ──risk.assess──▶ class + risk + action
+        │                                     │
+        ├── dashboard: banner, charts, flows   └── mitigation_log.jsonl (dry-run audit) ──▶ CloudWatch
+        └── CloudWatch custom metrics (live loop)
 ```
+
+The banner on the Live Detection page turns red only when **≥ 3 flows and
+≥ 5 %** of the window are classified DDoS by the model. Injected (simulated)
+attack flows are labelled as such and never change the classification logic.
