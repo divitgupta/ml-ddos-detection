@@ -24,7 +24,7 @@ resource "aws_security_group" "app" {
   }
 
   ingress {
-    description = "Streamlit dashboard"
+    description = "Detection dashboard"
     from_port   = 8501
     to_port     = 8501
     protocol    = "tcp"

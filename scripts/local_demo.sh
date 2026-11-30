@@ -10,10 +10,11 @@ export PYTHONPATH="src"
 PY=".venv/bin/python"
 [[ -x "$PY" ]] || PY="python3"
 
-if [[ ! -f artifacts/metadata.json ]]; then
-  echo ">> Training models (first run) ..."
+if [[ ! -f artifacts/models/registry.json ]]; then
+  echo ">> Training models (first run, a few minutes) ..."
   $PY -m ddos.train
   $PY -m ddos.evaluate
+  $PY -m ddos.model_trainer
 fi
 
 echo ">> Starting web service on :8000 ..."
@@ -22,4 +23,4 @@ WEB_PID=$!
 trap 'kill $WEB_PID 2>/dev/null || true' EXIT
 
 echo ">> Launching dashboard on :8501 (Ctrl-C to stop) ..."
-.venv/bin/streamlit run dashboard/app.py --server.port 8501
+$PY webdash/app.py

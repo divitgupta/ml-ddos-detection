@@ -86,13 +86,13 @@ EOF
 
 cat > /etc/systemd/system/ddos-dashboard.service <<EOF
 [Unit]
-Description=ML-DDoS Streamlit dashboard
+Description=ML-DDoS web dashboard (Flask + Chart.js)
 After=network.target
 [Service]
 User=ec2-user
 EnvironmentFile=/etc/ddos.env
 WorkingDirectory=$APP_DIR
-ExecStart=$APP_DIR/.venv/bin/streamlit run dashboard/app.py --server.address 0.0.0.0 --server.port 8501 --server.headless true
+ExecStart=$APP_DIR/.venv/bin/python webdash/app.py
 Restart=always
 [Install]
 WantedBy=multi-user.target

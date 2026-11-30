@@ -34,7 +34,7 @@ TARBALL="$(mktemp -t ddos_app).tar.gz"
 # The CIC-DDoS2019 sample (~25 MB) is shipped so the host trains on real data.
 tar --exclude='__pycache__' --exclude='*.pyc' \
     -czf "$TARBALL" -C "$HERE" \
-    src webapp webdash dashboard tools config requirements.txt config.yaml Makefile \
+    src webapp webdash tools config requirements.txt Makefile \
     data/raw/cicddos2019_sample.csv
 
 echo ">> Copying app to ${IP} ..."
@@ -69,9 +69,9 @@ set -a; source /etc/ddos.env; set +a
 .venv/bin/python -m ddos.evaluate || true
 .venv/bin/python -m ddos.model_trainer
 
-# The bootstrap units start the legacy Streamlit dashboard and capture on eth0.
-# Override them: serve the Flask dashboard (webdash) on :8501, and capture on the
-# interface that actually carries the default route (enX0 / ens5 on AL2023).
+# Hosts bootstrapped by older versions of user_data start the Streamlit dashboard
+# and capture on eth0. Override both: serve the Flask dashboard (webdash) on :8501,
+# and capture on the interface that carries the default route (enX0 / ens5 on AL2023).
 IFACE="$(ip route show default | awk '{print $5; exit}')"
 IFACE="${IFACE:-eth0}"
 sudo mkdir -p /etc/systemd/system/ddos-dashboard.service.d /etc/systemd/system/ddos-detector.service.d

@@ -40,7 +40,7 @@ INFERENCE  TShark │ PCAP │ synthetic ─▶ feature_extractor ─▶ predict
 | Mitigation | Controlled, logged, dry-run by default | `ddos/mitigation.py` |
 | Cloud | S3 artifacts + CloudWatch metrics/logs | `ddos/cloud_sync.py` |
 | UI | Six-page dashboard: Flask JSON API + HTML/CSS/JS + Chart.js | `webdash/` |
-| Legacy | v1 training (14 features) and the Streamlit dashboard | `ddos/train.py`, `ddos/evaluate.py`, `dashboard/app.py` |
+| Legacy | v1 training (14 features), kept for the deck's numbers | `ddos/train.py`, `ddos/evaluate.py` |
 
 ## 3. The flow-feature schema (the contract)
 
@@ -127,3 +127,42 @@ packets ──tshark──▶ parsed fields ──flows_from_packets──▶ 28
 The banner on the Live Detection page turns red only when **≥ 3 flows and
 ≥ 5 %** of the window are classified DDoS by the model. Injected (simulated)
 attack flows are labelled as such and never change the classification logic.
+
+## 8. Repository layout
+
+```
+ml-ddos-detection/
+├── src/ddos/                     core package
+│   ├── features.py                 28-feature schema v2 (+ legacy 14-feature schema)
+│   ├── feature_extractor.py        CICFlowMeter mapping; packets → bidirectional flows
+│   ├── capture.py                  live TShark capture
+│   ├── pcap_processor.py           PCAP/PCAPNG validation, windowing, summary (background jobs)
+│   ├── dataset_loader.py           find, profile and load CSV datasets
+│   ├── dataset_preprocessor.py     per-family adapters, label normalisation, combine, export
+│   ├── model_trainer.py            10 models + ensemble + attack-type model, hold-out / CV
+│   ├── model_evaluator.py          11 metrics, ROC/PR curves, latency, throughput
+│   ├── estimators.py               Isolation Forest wrapper, soft-vote ensemble, threshold rules
+│   ├── model_registry.py           versioned models (v1-legacy, v2, …) + active version
+│   ├── predictor.py                inference: schema check → pipeline → risk → attack type
+│   ├── traffic_profiles.py         Banking / Healthcare / Military streams and attack scenarios
+│   ├── risk.py · mitigation.py     probability → class + action; dry-run, logged mitigation
+│   ├── detector.py · live.py       scoring wrapper and the on-EC2 capture loop
+│   ├── cloud_sync.py · config.py   S3 / CloudWatch (no-op off-cloud); configuration loader
+│   └── train.py · evaluate.py …    legacy v1 pipeline (dataset, preprocess, models, synthetic)
+├── webdash/                      the dashboard (Flask + HTML/CSS/JS + Chart.js)
+│   ├── app.py                      Live Detection API
+│   ├── pages_api.py · resources.py PCAP, datasets, training, registry, reports API; shared state
+│   └── static/                     index.html, style.css, js/ (one module per page), fonts
+├── config/                       config.yaml (paths, risk thresholds) · profiles.yaml · training.yaml
+├── data/raw/                     the CIC-DDoS2019 sample; other datasets go here (gitignored)
+├── webapp/app.py                 the monitored demo web service (:8000)
+├── tools/traffic_gen.py          controlled test-traffic generator (own server only)
+├── infra/                        Terraform: VPC, SG, EC2, IAM, S3, CloudWatch
+├── scripts/                      create_key.sh · deploy_app.sh · local_demo.sh
+├── tests/                        pytest suite
+└── docs/                         this documentation
+```
+
+Generated at run time and gitignored: `artifacts/` (models, registry,
+benchmark, mitigation log), `data/processed/` (profiles, exports) and
+`data/uploads/` (PCAP jobs).

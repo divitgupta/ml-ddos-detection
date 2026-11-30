@@ -247,7 +247,3 @@ warned instantly if anything slips outside Free Tier. And remember step 9.
   `tail -f /var/log/ddos-detector.log` (capture problems show up there as
   `[live] capture failed on …`) or
   `tail -f /opt/ddos/artifacts/mitigation_log.jsonl`.
-- **Want the old Streamlit dashboard instead?** It is still in
-  `dashboard/app.py`. `deploy_app.sh` replaces it with the Flask dashboard
-  through `/etc/systemd/system/ddos-dashboard.service.d/override.conf`. Delete
-  that file, then run `sudo systemctl daemon-reload && sudo systemctl restart ddos-dashboard`.

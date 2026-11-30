@@ -10,12 +10,10 @@ venv/
 data/raw/*
 !data/raw/.gitkeep
 !data/raw/cicddos2019_sample.csv
-data/processed/*
-!data/processed/.gitkeep
+data/processed/
 # Uploaded PCAP files and their processed windows (can contain private traffic)
 data/uploads/
-artifacts/*
-!artifacts/.gitkeep
+artifacts/
 
 # Terraform
 infra/.terraform/
