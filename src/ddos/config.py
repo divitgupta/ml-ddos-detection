@@ -1,4 +1,4 @@
-"""Project configuration loaded from config.yaml with sane defaults."""
+"""Project configuration loaded from config/config.yaml with sane defaults."""
 
 from __future__ import annotations
 
@@ -75,13 +75,13 @@ class Config:
 
 
 def load_config(path: str | Path | None = None) -> Config:
-    """Load config.yaml if present, else return defaults.
+    """Load config/config.yaml if present, else return defaults.
 
     Only the keys present in the file override defaults, so a partial file works.
     """
     cfg = Config()
     if path is None:
-        path = PROJECT_ROOT / "config.yaml"
+        path = PROJECT_ROOT / "config" / "config.yaml"
     path = Path(path)
     if not path.exists():
         return cfg

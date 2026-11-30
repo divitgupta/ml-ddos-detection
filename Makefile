@@ -4,11 +4,9 @@
 ifneq ($(wildcard .venv/bin/python),)
   PY := .venv/bin/python
   PIP := .venv/bin/pip
-  STREAMLIT := .venv/bin/streamlit
 else
   PY := python
   PIP := pip
-  STREAMLIT := python -m streamlit
 endif
 export PYTHONPATH := src
 
@@ -23,7 +21,6 @@ help:
 	@echo "make train      - (legacy v1) train RF / XGBoost / Isolation Forest + baseline"
 	@echo "make evaluate   - (legacy v1) evaluate -> artifacts/metrics.json"
 	@echo "make dashboard  - launch the web dashboard (Flask + Chart.js) on :8501"
-	@echo "make dashboard-streamlit - launch the legacy Streamlit dashboard"
 	@echo "make webapp     - run the demo web service (port 8000)"
 	@echo "make traffic    - send normal test traffic to the local web service"
 	@echo "make test       - run unit tests"
@@ -54,9 +51,6 @@ benchmark:
 
 dashboard:
 	$(PY) webdash/app.py
-
-dashboard-streamlit:
-	$(STREAMLIT) run dashboard/app.py
 
 webapp:
 	$(PY) webapp/app.py

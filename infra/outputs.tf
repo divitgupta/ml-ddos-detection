@@ -14,7 +14,7 @@ output "web_app_url" {
 }
 
 output "dashboard_url" {
-  description = "Streamlit detection dashboard."
+  description = "Detection dashboard (Flask)."
   value       = "http://${aws_eip.app.public_ip}:8501/"
 }
 
