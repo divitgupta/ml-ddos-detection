@@ -7,19 +7,17 @@ variable "project" {
 variable "aws_region" {
   description = "AWS region to deploy into."
   type        = string
-  default     = "ap-south-1" # Mumbai; change to your nearest region
+  default     = "ap-southeast-2" # Sydney; change to your nearest region
 }
 
 variable "instance_type" {
   description = <<-EOT
-    EC2 instance type. Default t2.micro is Free Tier eligible (750 hrs/month for
-    12 months). IMPORTANT: Free Tier covers t2.micro in Regions where it exists
-    (incl. ap-south-1); only use t3.micro in Regions where t2.micro is NOT
-    offered, otherwise t3.micro is billed. t2.micro has 1 GB RAM — the bootstrap
-    adds a 2 GB swap file so training + dashboard fit.
+    EC2 instance type. Default t3.micro: Free Tier eligible for this account in
+    ap-southeast-2 (check the "Free tier eligible" label in the EC2 console).
+    It has 1 GB RAM; the bootstrap adds a 2 GB swap file.
   EOT
   type        = string
-  default     = "t2.micro"
+  default     = "t3.micro"
 }
 
 variable "key_name" {

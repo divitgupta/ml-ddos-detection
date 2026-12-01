@@ -40,7 +40,7 @@ https://aws.amazon.com/cli/ instead.)
 ```bash
 aws configure
 ```
-Paste the Access key, the Secret, set region to **ap-south-1** (Mumbai), and
+Paste the Access key, the Secret, set region to **ap-southeast-2** (Sydney), and
 output **json**. Verify:
 ```bash
 aws sts get-caller-identity
@@ -68,7 +68,7 @@ https://developer.hashicorp.com/terraform/install (unzip, move `terraform` to
 This is how you log into the server. From the project folder:
 ```bash
 cd "ml-ddos-detection"
-scripts/create_key.sh ml-ddos-key ap-south-1
+scripts/create_key.sh ml-ddos-key ap-southeast-2
 ```
 This saves `ml-ddos-key.pem` locally and prints your current public IP — **copy
 that IP**, you need it next. (It also tells AWS about the key.)
@@ -93,8 +93,8 @@ admin_cidr = "YOUR.IP.HERE/32"    # the IP printed in step 3, with /32
 `admin_cidr` locks SSH + the dashboard + the web app to **only your IP**. If your
 IP changes later (e.g. different Wi-Fi), re-run and `terraform apply` again.
 
-> Leave `instance_type` as the default `t2.micro` — that's the Free Tier one in
-> this region. Don't change it to `t3.micro` here, or AWS will bill it.
+> Leave `instance_type` as the default `t3.micro`, the Free Tier type for this
+> account in Sydney (the EC2 console marks it "Free tier eligible").
 
 ---
 
@@ -132,7 +132,7 @@ This waits for the server's first-boot setup, then:
    dashboard) and the live detector, which captures on the server's real
    network interface.
 
-Expect **20–30 minutes** on `t2.micro`, mostly model training. The 2 GB swap
+Expect **20–30 minutes** on `t3.micro`, mostly model training. The 2 GB swap
 file keeps it from running out of memory, which also makes it slow. At the end
 the script prints a line like:
 ```
@@ -166,7 +166,7 @@ In the dashboard (**Live Detection** page), run the six-step demo:
 
 The other five pages (PCAP Analysis, Dataset Manager, Model Training, Model
 Comparison, Reports) work the same as on a laptop. Training a new version on
-`t2.micro` is slow, so prefer to train on a laptop for experiments.
+`t3.micro` is slow, so prefer to train on a laptop for experiments.
 
 ---
 
@@ -214,7 +214,7 @@ delete the key pair in EC2 → Key Pairs.
 
 | Thing | Free Tier default | Don't do |
 |---|---|---|
-| Instance | `t2.micro`, 750 hrs/mo for 12 mo | Switch to `t3.micro` in ap-south-1 (billed) |
+| Instance | `t3.micro` (Free Tier for this account) | Pick a type not marked "Free tier eligible" |
 | Disk | 20 GB `gp2` (free up to 30 GB) | Raise much above 30 GB |
 | Public IP | 1 address, free 750 hrs/mo for 12 mo | Allocate extra Elastic IPs |
 | S3 / CloudWatch | tiny usage, within always-free | — |
@@ -227,12 +227,12 @@ warned instantly if anything slips outside Free Tier. And remember step 9.
 ## If something goes wrong
 
 - **`terraform apply` error about the key pair** → the `key_name` in
-  `terraform.tfvars` must exactly match a key pair that exists in `ap-south-1`.
+  `terraform.tfvars` must exactly match a key pair that exists in `ap-southeast-2`.
 - **Can't open the dashboard** → your IP changed. Re-run `scripts/create_key.sh`
   (just for the IP), update `admin_cidr`, `terraform apply` again.
 - **`deploy_app.sh` can't connect** → the server may still be booting; the script
   retries, but you can wait a minute and re-run it. It's safe to run twice.
-- **Dashboard slow / crashes** → `t2.micro` is small; the 2 GB swap handles it but
+- **Dashboard slow / crashes** → `t3.micro` is small; the 2 GB swap handles it but
   it's not fast. Fine for a demo; bump `instance_type` (will leave Free Tier) only
   if you need speed.
 - **The model list says "No models — run make train-all"** → training did not

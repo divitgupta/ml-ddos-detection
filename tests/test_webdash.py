@@ -178,3 +178,22 @@ def test_pcap_source_ignores_the_attack_button(client, tmp_path):
     finally:
         webapp._res.pop("pcap", None)
 
+
+
+def test_pcap_replay_batches_several_windows_per_request(client):
+    """5x / max replay over a slow link: one request may advance up to 20 windows."""
+    c, webapp = client
+    jobs = [j for j in webapp.pcap_jobs().list() if j["status"] == "done" and j["window_count"] >= 3]
+    if not jobs:
+        pytest.skip("no processed PCAP with 3+ windows on this machine")
+    job = jobs[0]
+    body = {"model": "XGBoost", "environment": "banking", "source": "pcap", "pcap_job": job["id"]}
+    one = c.post("/api/step", json=body).get_json()
+    three = c.post("/api/step", json={**body, "windows": 3}).get_json()
+    assert one["window"]["pcap_window"] == 1
+    assert three["window"]["pcap_window"] == 4                      # windows 2, 3, 4 processed
+    assert [p["t"] for p in three["timeline"]][-4:] == [1, 2, 3, 4]
+    capped = c.post("/api/step", json={**body, "windows": 999}).get_json()
+    assert capped["tick"] == 4 + webapp.MAX_REPLAY_BATCH
+    synthetic = c.post("/api/step", json={"model": "XGBoost", "environment": "banking", "windows": 5}).get_json()
+    assert synthetic["tick"] == capped["tick"] + 1                   # batching is for PCAP replay only

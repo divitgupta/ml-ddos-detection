@@ -82,10 +82,14 @@ CICFLOWMETER_ALIASES: dict[str, list[str]] = {
     "flow_duration": ["Flow Duration"],
     "flow_packets_per_s": ["Flow Packets/s", "Flow Pkts/s"],
     "flow_bytes_per_s": ["Flow Bytes/s", "Flow Byts/s"],
-    "fwd_packets": ["Total Fwd Packets", "Tot Fwd Pkts"],
-    "bwd_packets": ["Total Backward Packets", "Tot Bwd Pkts"],
-    "fwd_bytes_total": ["Fwd Packets Length Total", "Total Length of Fwd Packets", "TotLen Fwd Pkts"],
-    "bwd_bytes_total": ["Bwd Packets Length Total", "Total Length of Bwd Packets", "TotLen Bwd Pkts"],
+    # singular spellings ("Total Fwd Packet") are used by the corrected CIC-IDS2017
+    # release (Engelen et al., 2021)
+    "fwd_packets": ["Total Fwd Packets", "Tot Fwd Pkts", "Total Fwd Packet"],
+    "bwd_packets": ["Total Backward Packets", "Tot Bwd Pkts", "Total Bwd packets"],
+    "fwd_bytes_total": ["Fwd Packets Length Total", "Total Length of Fwd Packets", "TotLen Fwd Pkts",
+                        "Total Length of Fwd Packet"],
+    "bwd_bytes_total": ["Bwd Packets Length Total", "Total Length of Bwd Packets", "TotLen Bwd Pkts",
+                        "Total Length of Bwd Packet"],
     "pkt_len_mean": ["Packet Length Mean", "Pkt Len Mean"],
     "pkt_len_std": ["Packet Length Std", "Pkt Len Std"],
     "pkt_len_max": ["Packet Length Max", "Max Packet Length", "Pkt Len Max"],
@@ -124,6 +128,20 @@ def _find(cols: dict[str, str], aliases: list[str]) -> str | None:
     return None
 
 
+def _times_in_microseconds(df: pd.DataFrame, cols: dict[str, str]) -> bool:
+    """True when the CIC time columns hold whole microseconds (the CICFlowMeter default)."""
+    for name in ("Flow Duration", "Flow IAT Max", "Flow IAT Mean"):
+        col = cols.get(norm_col(name))
+        if col is None:
+            continue
+        v = pd.to_numeric(df[col], errors="coerce").replace([np.inf, -np.inf], np.nan).dropna()
+        v = v[v != 0]
+        if v.empty:
+            continue
+        return bool((v == v.round()).mean() > 0.98)
+    return True
+
+
 def from_cicflowmeter(df: pd.DataFrame) -> ExtractResult:
     """Map a CICFlowMeter export onto the canonical 28 features."""
     cols = {norm_col(c): c for c in df.columns}
@@ -135,6 +153,9 @@ def from_cicflowmeter(df: pd.DataFrame) -> ExtractResult:
     def numeric(col: str) -> pd.Series:
         return pd.to_numeric(df[col], errors="coerce").replace([np.inf, -np.inf], np.nan)
 
+    # CICFlowMeter writes times as whole microseconds. Some derived datasets (e.g.
+    # feature-selected Kaggle versions) already store seconds as fractions.
+    in_us = _times_in_microseconds(df, cols)
     for feat, aliases in CICFLOWMETER_ALIASES.items():
         col = _find(cols, aliases)
         source[feat] = col
@@ -144,7 +165,10 @@ def from_cicflowmeter(df: pd.DataFrame) -> ExtractResult:
             continue
         values = numeric(col)
         if feat in CIC_MICROSECOND_FEATURES:
-            values = values / 1e6
+            if in_us:
+                values = values / 1e6
+            else:
+                notes[feat] = "already in seconds in this dataset (fractional values)"
         out[feat] = values
         availability[feat] = NATIVE
 

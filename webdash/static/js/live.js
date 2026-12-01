@@ -63,6 +63,7 @@ function wire() {
   $("modelSelect").addEventListener("change", (e) => { L.model = e.target.value; highlightModel(); });
   $("scenarioSelect").addEventListener("change", (e) => { L.scenario = e.target.value; renderContextIdle(); });
   $("pcapSelect").addEventListener("change", renderContextIdle);
+  $("ifaceInput").addEventListener("input", () => { L.ifaceEdited = true; });
   document.querySelectorAll("#sourceSeg button").forEach((b) =>
     b.addEventListener("click", () => { if (!b.disabled) setSource(b.dataset.source); }));
 }
@@ -112,6 +113,9 @@ function fillModels(r) {
   L.model = r.default;
   sel.value = L.model;
   L.liveCapture = !!r.live_capture;
+  // Pre-fill the capture interface the server itself uses (ens5 on EC2, en0 on a Mac)
+  // unless the user has typed one.
+  if (r.default_interface && !L.ifaceEdited) $("ifaceInput").value = r.default_interface;
   L.pcapJobs = r.pcap_jobs || [];
   const live = $("srcLive"), pcap = $("srcPcap");
   live.disabled = !L.liveCapture;
@@ -168,26 +172,35 @@ const ifaceValue = () => ($("ifaceInput").value || "en0").trim();
 async function loop() {
   if (!L.running || L.inFlight) return;
   L.inFlight = true;
-  try { await step(); } finally { L.inFlight = false; }
-  if (L.running) L.timer = setTimeout(loop, nextDelay());
+  const started = performance.now();
+  const n = L.source === "pcap" ? (L.batch || 1) : 1;
+  try { await step(n); } finally { L.inFlight = false; }
+  const took = performance.now() - started;
+  const interval = windowInterval();                   // ms of real time per window
+  // PCAP replay keeps its speed over a slow link (an SSH tunnel to another region
+  // can take 1-2 s per request): when one request takes longer than a window is
+  // allowed, the next request asks the server for several consecutive windows.
+  L.batch = L.source === "pcap" ? Math.min(20, Math.max(1, Math.ceil(took / interval))) : 1;
+  const wait = Math.max(0, n * interval - took);
+  if (L.running) L.timer = setTimeout(loop, wait);
 }
 
-function nextDelay() {
+function windowInterval() {
   if (L.source === "live") return 300;                 // the capture itself takes 5 s
   if (L.source === "pcap") {
     const job = L.pcapJobs.find((j) => j.id === $("pcapSelect").value);
     const speed = $("speedSelect").value;
-    if (speed === "max") return 250;
-    return Math.max(250, (1000 * (job ? job.window_seconds : 5)) / Number(speed));
+    if (speed === "max") return 100;                   // 10 windows a second
+    return (1000 * ((job && job.window_seconds) || 5)) / Number(speed);
   }
   return 1200;
 }
 
-async function step() {
+async function step(windows = 1) {
   if (L.source === "live") setStatus(`capturing 5 s on ${ifaceValue()}…`, L.attack ? "attack" : "running");
   const r = await postJSON("/api/step", {
     model: L.model, environment: L.env, source: L.source, scenario: L.scenario, attack: L.attack,
-    interface: ifaceValue(), pcap_job: $("pcapSelect").value,
+    interface: ifaceValue(), pcap_job: $("pcapSelect").value, windows,
   });
   if (!r || r.error) { showError(r ? r.error : "No response from the server"); return; }
   renderWindow(r);

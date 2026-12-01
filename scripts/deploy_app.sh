@@ -32,7 +32,9 @@ done
 echo ">> Packaging app (excluding venv, data, artifacts) ..."
 TARBALL="$(mktemp -t ddos_app).tar.gz"
 # The CIC-DDoS2019 sample (~25 MB) is shipped so the host trains on real data.
-tar --exclude='__pycache__' --exclude='*.pyc' \
+# COPYFILE_DISABLE stops macOS tar from adding "._*" metadata files, which the
+# trainer would otherwise try to read as an extra CSV.
+COPYFILE_DISABLE=1 tar --no-xattrs --exclude='__pycache__' --exclude='*.pyc' --exclude='._*' --exclude='.DS_Store' \
     -czf "$TARBALL" -C "$HERE" \
     src webapp webdash tools config requirements.txt Makefile \
     data/raw/cicddos2019_sample.csv
@@ -47,6 +49,8 @@ set -euxo pipefail
 APP_DIR="/opt/ddos"
 sudo chown -R ec2-user:ec2-user "$APP_DIR"
 tar -xzf /tmp/ddos_app.tar.gz -C "$APP_DIR"
+# remove macOS "._*" metadata files left by an earlier deploy
+find "$APP_DIR" -type f -name '._*' -not -path "$APP_DIR/.venv/*" -delete
 cd "$APP_DIR"
 mkdir -p data/raw data/processed artifacts
 
@@ -59,11 +63,17 @@ fi
 if [[ ! -d .venv ]]; then
   python3.11 -m venv .venv
 fi
-.venv/bin/pip install --upgrade pip
-.venv/bin/pip install -r requirements.txt
+# /tmp on Amazon Linux 2023 is a small RAM disk (about half of the 1 GB on a
+# t3.micro). Large wheels such as nvidia-nccl (pulled in by xgboost, ~340 MB)
+# do not fit there, so pip unpacks on the real disk instead and keeps no cache.
+mkdir -p "$APP_DIR/.piptmp"
+export TMPDIR="$APP_DIR/.piptmp"
+.venv/bin/pip install --no-cache-dir --upgrade pip
+.venv/bin/pip install --no-cache-dir -r requirements.txt
+rm -rf "$APP_DIR/.piptmp"
 
 # Train on the host. The legacy v1 models upload to S3 via cloud_sync; then the
-# 10 models + ensemble on the 28-feature schema (slow on t2.micro: 15+ minutes).
+# 10 models + ensemble on the 28-feature schema (slow on t3.micro: 15+ minutes).
 set -a; source /etc/ddos.env; set +a
 .venv/bin/python -m ddos.train
 .venv/bin/python -m ddos.evaluate || true

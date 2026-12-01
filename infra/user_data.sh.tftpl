@@ -11,7 +11,7 @@ BUCKET="${bucket}"
 LOG_GROUP="${log_group}"
 APP_DIR="/opt/ddos"
 
-# --- swap (t2.micro has only 1 GB RAM) -------------------------------------
+# --- swap (t3.micro has only 1 GB RAM) -------------------------------------
 # A 2 GB swap file keeps model training and the dashboard from OOM-killing.
 if [ ! -f /swapfile ]; then
   dd if=/dev/zero of=/swapfile bs=1M count=2048

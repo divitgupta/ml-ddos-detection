@@ -63,6 +63,22 @@ def tshark_available() -> bool:
     return tshark_path() is not None
 
 
+def default_interface() -> str:
+    """The interface that carries the default route: en0 on a Mac, ens5/enX0/eth0 on EC2."""
+    probes = (["ip", "route", "show", "default"], ["route", "-n", "get", "default"])
+    for cmd in probes:
+        try:
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=3).stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+        words = out.split()
+        if "dev" in words and words.index("dev") + 1 < len(words):            # Linux: "... dev ens5 ..."
+            return words[words.index("dev") + 1]
+        if "interface:" in words and words.index("interface:") + 1 < len(words):  # macOS: "interface: en0"
+            return words[words.index("interface:") + 1]
+    return "en0" if os.uname().sysname == "Darwin" else "eth0"
+
+
 def tshark_command(source_args: list[str]) -> list[str]:
     """Build a TShark command that prints TSHARK_FIELDS, tab-separated.
 

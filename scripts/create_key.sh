@@ -4,7 +4,7 @@
 set -euo pipefail
 
 NAME="${1:-ml-ddos-key}"
-REGION="${2:-ap-south-1}"
+REGION="${2:-ap-southeast-2}"
 OUT="${NAME}.pem"
 
 if ! command -v aws >/dev/null 2>&1; then

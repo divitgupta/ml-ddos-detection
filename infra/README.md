@@ -49,10 +49,9 @@ Then open:
 
 The defaults are chosen to stay inside the AWS Free Tier:
 
-- **Instance:** `t2.micro` — 750 hrs/month free for 12 months (one instance running
-  full-time fits). Only change to `t3.micro` in a Region where `t2.micro` is not
-  offered; picking `t3.micro` in a Region that has `t2.micro` (e.g. `ap-south-1`)
-  **is billed**.
+- **Instance:** `t3.micro`, Free Tier eligible for this account in
+  `ap-southeast-2` (the EC2 console labels it "Free tier eligible"). Do not pick
+  a type without that label, or it is billed.
 - **Storage:** 20 GB `gp2` — under the 30 GB EBS Free Tier allowance.
 - **Public IPv4:** AWS now charges ~$3.6/month for every public IPv4 address, but
   the Free Tier includes **750 hrs/month of public IPv4 free for 12 months**, which
@@ -61,7 +60,7 @@ The defaults are chosen to stay inside the AWS Free Tier:
 - **S3 / CloudWatch:** this demo's tiny artifact + metric volume sits well within
   the always-free S3 (5 GB) and CloudWatch (10 custom metrics, 5 GB logs) limits.
 
-`t2.micro` has only 1 GB RAM; the bootstrap adds a 2 GB swap file so training and
+`t3.micro` has only 1 GB RAM; the bootstrap adds a 2 GB swap file so training and
 the dashboard run without being OOM-killed (a little slower, but fine for the demo).
 
 > Free Tier eligibility depends on your account (the 12-month clock starts at

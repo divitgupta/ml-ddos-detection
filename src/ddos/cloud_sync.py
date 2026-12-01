@@ -25,7 +25,7 @@ def _enabled() -> bool:
 
 
 def _region() -> str:
-    return os.getenv("DDOS_AWS_REGION", "ap-south-1")
+    return os.getenv("DDOS_AWS_REGION", "ap-southeast-2")
 
 
 def _project() -> str:

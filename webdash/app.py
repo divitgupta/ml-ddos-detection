@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from ddos.capture import capture_window, tshark_available  # noqa: E402
+from ddos.capture import capture_window, default_interface, tshark_available  # noqa: E402
 from ddos.features import FEATURE_COLUMNS_V2, FEATURE_GROUPS_V2, FEATURE_INFO_V2, protocol_name  # noqa: E402
 from ddos.predictor import SchemaError  # noqa: E402
 from ddos.traffic_profiles import load_profiles  # noqa: E402
@@ -90,10 +90,11 @@ def api_models():
         models = p.models()
         default = p.default_model()
     except Exception as e:  # no registry yet
-        return jsonify({"models": [], "default": None, "error": str(e), "live_capture": tshark_available()})
+        return jsonify({"models": [], "default": None, "error": str(e), "live_capture": tshark_available(),
+                        "default_interface": default_interface()})
     jobs = [j for j in pcap_jobs().list() if j["status"] == "done" and j["window_count"]]
     return jsonify({"models": models, "default": default, "live_capture": tshark_available(),
-                    "pcap_jobs": jobs})
+                    "default_interface": default_interface(), "pcap_jobs": jobs})
 
 
 @app.route("/api/schema")
@@ -210,9 +211,33 @@ def _attackers(scored: pd.DataFrame) -> list[dict]:
     return sorted(out, key=lambda r: (-r["max_risk"], -r["flows"]))
 
 
+MAX_REPLAY_BATCH = 20   # PCAP windows one request may advance
+
+
 @app.route("/api/step", methods=["POST"])
 def api_step():
+    """One window, or for PCAP replay up to MAX_REPLAY_BATCH consecutive windows.
+
+    Replaying at 5x or max speed over a slow link (an SSH tunnel to another region
+    takes ~1-2 s per request) would otherwise be capped at one window per round trip.
+    Every window is processed in full (timeline, alerts, mitigation); only the last
+    one's detail is returned, and the timeline in it already holds all of them.
+    """
     data = request.get_json(silent=True) or {}
+    n = 1
+    if data.get("source") == "pcap":
+        try:
+            n = max(1, min(int(data.get("windows") or 1), MAX_REPLAY_BATCH))
+        except (TypeError, ValueError):
+            n = 1
+    for _ in range(n - 1):
+        rv = app.make_response(_step(data))
+        if rv.status_code != 200 or (rv.get_json(silent=True) or {}).get("error"):
+            return rv
+    return _step(data)
+
+
+def _step(data: dict):
     source = data.get("source", "synthetic")
     if source not in ("synthetic", "live", "pcap"):
         return jsonify({"error": f"Unknown traffic source {source!r}"}), 400
@@ -362,4 +387,9 @@ app.register_blueprint(pages)
 
 
 if __name__ == "__main__":
+    # HTTP/1.1 keeps browser connections open between requests. Without it every
+    # request opens a new connection, which costs several round trips through an
+    # SSH tunnel or to a distant cloud region (~1 s each from India to Sydney).
+    from werkzeug.serving import WSGIRequestHandler
+    WSGIRequestHandler.protocol_version = "HTTP/1.1"
     app.run(host="0.0.0.0", port=8501, threaded=True)

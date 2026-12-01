@@ -29,7 +29,8 @@ training until it is added here — it is never merged silently.
 | DoS slowloris | DoS | Slow HTTP | CIC-IDS2017 |
 | DoS Slowhttptest | DoS | Slow HTTP | CIC-IDS2017 |
 | PortScan | Other Attack | Port scan | CIC-IDS2017 |
-| Bot | Other Attack | Botnet | CIC-IDS2017 / CSE-CIC-IDS2018 |
+| Infiltration - Portscan | Other Attack | Port scan | CIC-IDS2017 (corrected, Engelen et al.) |
+| Bot / Botnet | Other Attack | Botnet | CIC-IDS2017 / CSE-CIC-IDS2018 |
 | Infiltration | Other Attack | Infiltration | CIC-IDS2017 |
 | Heartbleed | Other Attack | Heartbleed | CIC-IDS2017 |
 | FTP-Patator | Other Attack | Brute force | CIC-IDS2017 |
@@ -59,6 +60,13 @@ training until it is added here — it is never merged silently.
 | Analysis | Other Attack | Analysis | UNSW-NB15 |
 | Shellcode | Other Attack | Shellcode | UNSW-NB15 |
 | Worms | Other Attack | Worms | UNSW-NB15 |
+| UDP Flooding | DDoS | UDP flood | Flooding-based DDoS |
+| SYN Flooding | DDoS | SYN flood | Flooding-based DDoS |
+| ACK Flooding | DDoS | ACK flood | Flooding-based DDoS |
+| HTTP Flooding | DDoS | HTTP flood | Flooding-based DDoS |
+| ICMP Flooding | DDoS | ICMP flood | Flooding-based DDoS |
+| Binary label 0 | BENIGN | Benign | binary-labelled datasets |
+| Binary label 1 | DDoS | DDoS (unspecified) | binary-labelled datasets |
 
 UNSW-NB15: `attack_cat` is used; an empty `attack_cat` with `label = 0` means Normal.
 CIC-DDoS2019 Kaggle export: the fine-grained `Label` is used, not the binary `Class`.
