@@ -4,7 +4,7 @@ Pipeline (same as live capture, only the input differs):
 
     file -> validate (extension, size, magic bytes, capinfos packet count)
          -> `tshark -r` with the shared TSHARK_FIELDS (capture.tshark_command)
-         -> fixed time windows (default 5 s, by packet timestamp)
+         -> fixed time windows (default 1 s, by packet timestamp)
          -> feature_extractor.flows_from_packets   (canonical 28 features)
          -> optional score_fn (model predictions)
          -> windows.jsonl + job.json under data/uploads/<job id>/
@@ -124,7 +124,7 @@ class PcapJob:
     id: str
     filename: str
     path: str
-    window_seconds: float = 5.0
+    window_seconds: float = 1.0
     model: str | None = None          # model id used to score the flows
     status: str = "queued"            # queued | processing | done | error
     error: str | None = None
@@ -346,7 +346,7 @@ class PcapJobManager:
         self._jobs: dict[str, PcapJob] = {}
         self._lock = threading.Lock()
 
-    def create(self, filename: str, window_seconds: float = 5.0) -> tuple[PcapJob, Path]:
+    def create(self, filename: str, window_seconds: float = 1.0) -> tuple[PcapJob, Path]:
         """Register a job; returns it and the path the upload must be saved to."""
         job_id = uuid.uuid4().hex[:12]
         safe = re.sub(r"[^A-Za-z0-9._-]", "_", Path(filename).name)[:120] or "capture.pcap"

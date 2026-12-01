@@ -2,8 +2,10 @@
 
 ## 1. Design goal
 
-Capture traffic from a cloud-hosted service, turn it into flow-level features,
-and classify each flow with machine learning instead of a single threshold.
+Capture traffic on a cloud host, turn it into flow-level features, and classify
+each flow with machine learning instead of a single threshold. The host is a
+**GitHub Codespace**: a Linux container on Microsoft Azure that is created from
+this repository, installs everything, trains the models and serves the dashboard.
 The **same feature pipeline** is used offline (training on datasets) and online
 (live capture, PCAP files, simulated traffic), so a model sees the same kind of
 input in both.
@@ -19,16 +21,16 @@ TRAINING   CSV datasets ─▶ dataset_loader ─▶ dataset_preprocessor ─▶
 INFERENCE  TShark │ PCAP │ synthetic ─▶ feature_extractor ─▶ predictor (active version) ◀─┘
                                                               │
                                                               ▼
-                                                 risk.assess ─▶ dashboard · mitigation (dry-run) · CloudWatch
+                                                 risk.assess ─▶ dashboard · mitigation (dry-run, logged)
 ```
 
 ## 2. Components
 
 | Layer | Component | Module |
 |---|---|---|
-| Hosting | EC2 web service in a dedicated VPC | `webapp/app.py`, `infra/` |
-| Capture | TShark → per-packet fields (IPv4 and IPv6) | `ddos/capture.py` |
-| PCAP files | Validation, 5 s windows, summary, background jobs | `ddos/pcap_processor.py` |
+| Hosting | GitHub Codespace (Azure container): setup, training, dashboard on :8501 | `.devcontainer/` |
+| Capture | One long-running TShark process, read in 1 s windows (IPv4 and IPv6) | `ddos/capture.py` |
+| PCAP files | Validation, 1 s windows (2, 5, 10 s optional), summary, background jobs | `ddos/pcap_processor.py` |
 | Features | 28-feature canonical schema; packets → bidirectional flows; CICFlowMeter mapping | `ddos/features.py`, `ddos/feature_extractor.py` |
 | Datasets | Discovery, profiling, per-family adapters, label normalisation, combining | `ddos/dataset_loader.py`, `ddos/dataset_preprocessor.py` |
 | Training | 10 models + ensemble + attack-type model; hold-out first, optional 5-fold CV | `ddos/model_trainer.py`, `ddos/estimators.py` |
@@ -36,10 +38,8 @@ INFERENCE  TShark │ PCAP │ synthetic ─▶ feature_extractor ─▶ predict
 | Registry | Versioned pipelines + schema + config + metrics; one active version per model | `ddos/model_registry.py` |
 | Inference | Schema check → pipeline → probability → class, risk, action, attack type | `ddos/predictor.py`, `ddos/risk.py` |
 | Simulation | Banking / Healthcare / Military streams; SYN, UDP, ICMP, HTTP floods | `ddos/traffic_profiles.py`, `config/profiles.yaml` |
-| Live loop (EC2) | capture → score → mitigate → CloudWatch, every 5 s | `ddos/live.py`, `ddos/detector.py` |
 | Mitigation | Controlled, logged, dry-run by default | `ddos/mitigation.py` |
-| Cloud | S3 artifacts + CloudWatch metrics/logs | `ddos/cloud_sync.py` |
-| UI | Six-page dashboard: Flask JSON API + HTML/CSS/JS + Chart.js | `webdash/` |
+| UI | Six-page dashboard: Flask JSON API + HTML/CSS/JS + Chart.js, refreshed every second | `webdash/` |
 | Legacy | v1 training (14 features), kept for the deck's numbers | `ddos/train.py`, `ddos/evaluate.py` |
 
 ## 3. The flow-feature schema (the contract)
@@ -86,43 +86,45 @@ combine datasets ─▶ drop flows with < 2 packets ─▶ drop duplicate rows
 
 ## 5. Offline vs online
 
-- **Offline (laptop, Codespace or EC2):** `python -m ddos.model_trainer`
+- **Offline (Codespace or laptop):** `python -m ddos.model_trainer`
   (`make train-all`) reads `config/training.yaml`, trains every model and
   writes a new registry version: `artifacts/models/<model>/<version>/` with
   `pipeline.joblib`, `schema.json`, `config.json` and `metrics.json`. It also
   writes `artifacts/benchmark.json`, a record of the run in `artifacts/runs/`,
   and the hold-out flows the simulator replays (`artifacts/holdout_flows.joblib`).
   The Model Training page runs the same code in a background job.
-- **Online:** the dashboard and the EC2 live loop call `Predictor`, which
+- **Online:** the dashboard calls `Predictor`, which
   loads the **active** version of the chosen model and checks that the incoming
   columns match the saved schema. It converts features to the definitions the
   model was trained on (e.g. TCP flags as 0/1 presence for CIC-trained models),
   then scores. Flagged flows also get an attack family from the attack-type model.
 
-## 6. AWS mapping
+## 6. Cloud hosting: GitHub Codespaces
 
-| Synopsis requirement | AWS resource | Terraform file |
+| Need | Codespaces | File |
 |---|---|---|
-| Host the service | EC2 + Elastic IP | `compute.tf` |
-| Dedicated network | VPC, subnet, IGW, route table | `network.tf` |
-| Access control | Security group (restricted CIDR) | `security.tf` |
-| Least-privilege identity | IAM role + instance profile | `iam.tf` |
-| Storage | S3 (private, versioned, encrypted) | `storage.tf` |
-| Monitoring | CloudWatch logs, alarm, dashboard | `monitoring.tf` |
+| A cloud host | Linux container on Azure (2 cores, 8 GB), created from the repository | `.devcontainer/devcontainer.json` |
+| Reproducible setup | Python 3.12, requirements, TShark; models trained on first start | `.devcontainer/postCreate.sh` |
+| Service | The dashboard starts on every Codespace start, port 8501 | `.devcontainer/start-dashboard.sh` |
+| Access control | The forwarded port is private (GitHub sign-in) unless made public | Ports tab |
+| Live capture | The container gets `NET_RAW`/`NET_ADMIN`; TShark captures `eth0` without root | `devcontainer.json`, `postCreate.sh` |
 
-On the host, three systemd services run: `ddos-webapp` (:8000),
-`ddos-dashboard` (the Flask dashboard on :8501) and `ddos-detector` (the live
-loop). `scripts/deploy_app.sh` ships the code, trains the models and starts them.
+The earlier AWS EC2 deployment (Terraform, systemd services, CloudWatch) is kept
+on the `backup/aws-ec2-version` branch.
 
 ## 7. Data flow (one window, live)
 
 ```
-packets ──tshark──▶ parsed fields ──flows_from_packets──▶ 28-feature flow rows
-   ──predictor (active pipeline)──▶ probabilities ──risk.assess──▶ class + risk + action
+packets ──tshark (running)──▶ parsed fields, buffered ──every 1 s──▶ flows_from_packets
+   ──▶ 28-feature flow rows ──predictor (active pipeline)──▶ probabilities
+   ──risk.assess──▶ class + risk + action
         │                                     │
-        ├── dashboard: banner, charts, flows   └── mitigation_log.jsonl (dry-run audit) ──▶ CloudWatch
-        └── CloudWatch custom metrics (live loop)
+        └── dashboard: banner, charts, flows   └── mitigation_log.jsonl (dry-run audit)
 ```
+
+The page asks for a new window once a second. Synthetic and live windows are one
+second long; PCAP replay advances as many recorded windows as the chosen speed
+covers in that second.
 
 The banner on the Live Detection page turns red only when **≥ 3 flows and
 ≥ 5 %** of the window are classified DDoS by the model. Injected (simulated)
@@ -135,19 +137,18 @@ ml-ddos-detection/
 ├── src/ddos/                     core package
 │   ├── features.py                 28-feature schema v2 (+ legacy 14-feature schema)
 │   ├── feature_extractor.py        CICFlowMeter mapping; packets → bidirectional flows
-│   ├── capture.py                  live TShark capture
+│   ├── capture.py                  live TShark capture (one process, 1 s windows)
 │   ├── pcap_processor.py           PCAP/PCAPNG validation, windowing, summary (background jobs)
 │   ├── dataset_loader.py           find, profile and load CSV datasets
 │   ├── dataset_preprocessor.py     per-family adapters, label normalisation, combine, export
 │   ├── model_trainer.py            10 models + ensemble + attack-type model, hold-out / CV
 │   ├── model_evaluator.py          11 metrics, ROC/PR curves, latency, throughput
 │   ├── estimators.py               Isolation Forest wrapper, soft-vote ensemble, threshold rules
-│   ├── model_registry.py           versioned models (v1-legacy, v2, …) + active version
+│   ├── model_registry.py           versioned models (v2, v3, …) + active version
 │   ├── predictor.py                inference: schema check → pipeline → risk → attack type
 │   ├── traffic_profiles.py         Banking / Healthcare / Military streams and attack scenarios
 │   ├── risk.py · mitigation.py     probability → class + action; dry-run, logged mitigation
-│   ├── detector.py · live.py       scoring wrapper and the on-EC2 capture loop
-│   ├── cloud_sync.py · config.py   S3 / CloudWatch (no-op off-cloud); configuration loader
+│   ├── detector.py · config.py     scoring wrapper; configuration loader
 │   └── train.py · evaluate.py …    legacy v1 pipeline (dataset, preprocess, models, synthetic)
 ├── webdash/                      the dashboard (Flask + HTML/CSS/JS + Chart.js)
 │   ├── app.py                      Live Detection API
@@ -155,10 +156,7 @@ ml-ddos-detection/
 │   └── static/                     index.html, style.css, js/ (one module per page), fonts
 ├── config/                       config.yaml (paths, risk thresholds) · profiles.yaml · training.yaml
 ├── data/raw/                     the CIC-DDoS2019 sample; other datasets go here (gitignored)
-├── webapp/app.py                 the monitored demo web service (:8000)
-├── tools/traffic_gen.py          controlled test-traffic generator (own server only)
-├── infra/                        Terraform: VPC, SG, EC2, IAM, S3, CloudWatch
-├── scripts/                      create_key.sh · deploy_app.sh · local_demo.sh
+├── .devcontainer/                GitHub Codespaces: container, setup, dashboard start
 ├── tests/                        pytest suite
 └── docs/                         this documentation
 ```

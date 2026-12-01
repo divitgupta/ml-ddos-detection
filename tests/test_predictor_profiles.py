@@ -247,10 +247,11 @@ def test_detector_wrapper_and_next_window_on_real_artifacts():
     from ddos.detector import Detector
 
     det = Detector()
-    assert "XGBoost" in det.available and "XGBoost@v1-legacy" in det.available
+    assert "XGBoost" in det.available and "ThresholdBaseline" in det.available
+    assert not any(m.endswith("@v1-legacy") for m in det.available)   # old v1 ML models are not offered
     w = next_window(n_flows=40, attack_fraction=0.5, random_state=0)
     assert len(w) == 40 and all(c in w for c in FEATURE_COLUMNS_V2 + FEATURE_COLUMNS)
-    for model in ("XGBoost", "XGBoost@v1-legacy"):
+    for model in ("XGBoost", "ThresholdBaseline"):
         out = det.assess_batch(w, model_name=model)
         assert set(out["classification"]) <= {"BENIGN", "SUSPICIOUS", "DDoS"}
     assert 0.0 <= det.assess_flow(w.iloc[0].to_dict()).risk_score <= 100

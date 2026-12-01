@@ -15,14 +15,6 @@ data/processed/
 data/uploads/
 artifacts/
 
-# Terraform
-infra/.terraform/
-infra/*.tfstate
-infra/*.tfstate.*
-infra/*.tfvars
-!infra/terraform.tfvars.example
-infra/.terraform.lock.hcl
-
 # OS / editor
 .DS_Store
 .idea/

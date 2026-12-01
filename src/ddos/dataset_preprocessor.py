@@ -78,7 +78,8 @@ _LABEL_ROWS: list[tuple[str, str, str, str]] = [
     ("DoS slowloris", DOS, "Slow HTTP", "CIC-IDS2017"),
     ("DoS Slowhttptest", DOS, "Slow HTTP", "CIC-IDS2017"),
     ("PortScan", OTHER, "Port scan", "CIC-IDS2017"),
-    ("Bot", OTHER, "Botnet", "CIC-IDS2017 / CSE-CIC-IDS2018"),
+    ("Infiltration - Portscan", OTHER, "Port scan", "CIC-IDS2017 (corrected, Engelen et al.)"),
+    ("Bot / Botnet", OTHER, "Botnet", "CIC-IDS2017 / CSE-CIC-IDS2018"),
     ("Infiltration", OTHER, "Infiltration", "CIC-IDS2017"),
     ("Heartbleed", OTHER, "Heartbleed", "CIC-IDS2017"),
     ("FTP-Patator", OTHER, "Brute force", "CIC-IDS2017"),
@@ -110,7 +111,17 @@ _LABEL_ROWS: list[tuple[str, str, str, str]] = [
     ("Analysis", OTHER, "Analysis", "UNSW-NB15"),
     ("Shellcode", OTHER, "Shellcode", "UNSW-NB15"),
     ("Worms", OTHER, "Worms", "UNSW-NB15"),
+    # Flooding-based DDoS multi-class dataset (window-aggregated features)
+    ("UDP Flooding", DDOS, "UDP flood", "Flooding-based DDoS"),
+    ("SYN Flooding", DDOS, "SYN flood", "Flooding-based DDoS"),
+    ("ACK Flooding", DDOS, "ACK flood", "Flooding-based DDoS"),
+    ("HTTP Flooding", DDOS, "HTTP flood", "Flooding-based DDoS"),
+    ("ICMP Flooding", DDOS, "ICMP flood", "Flooding-based DDoS"),
+    # binary 0/1 labels (e.g. DDoS-SDN 2025 "binary_0n1d": 0 = normal, 1 = DDoS)
+    ("Binary label 0", BENIGN, "Benign", "binary-labelled datasets"),
+    ("Binary label 1", DDOS, "DDoS (unspecified)", "binary-labelled datasets"),
 ]
+ATTEMPTED_SUFFIX = "attempted"   # CIC-IDS2017 corrected: "DoS Hulk - Attempted" etc.
 
 
 def _label_key(s) -> str:
@@ -125,11 +136,22 @@ for _orig, _cls, _fam, _ds in _LABEL_ROWS:
         LABEL_TABLE[_label_key(_variant)] = (_cls, _fam)
 
 
+def _lookup(key: str):
+    hit = LABEL_TABLE.get(key)
+    if hit is None and key.endswith(ATTEMPTED_SUFFIX) and len(key) > len(ATTEMPTED_SUFFIX):
+        # An attack that was attempted but had no effect is not attack traffic of
+        # that type; keep it out of DDoS/DoS and say so in the family name.
+        base = LABEL_TABLE.get(key[: -len(ATTEMPTED_SUFFIX)])
+        if base is not None:
+            return (OTHER, f"{base[1]} (attempted)")
+    return hit
+
+
 def normalize_labels(original: pd.Series) -> pd.DataFrame:
     """Map original labels to (label_class, attack_family) through LABEL_TABLE."""
     orig = original.astype(str).str.strip()
     keys = orig.map(_label_key)
-    mapped = keys.map(LABEL_TABLE)
+    mapped = keys.map(_lookup)
     cls = mapped.map(lambda t: t[0] if isinstance(t, tuple) else UNKNOWN)
     fam = mapped.map(lambda t: t[1] if isinstance(t, tuple) else "Unknown")
     return pd.DataFrame({"label_original": orig, "label_class": cls, "attack_family": fam},
@@ -210,6 +232,14 @@ def _meta(df: pd.DataFrame, family: str, ts_col, src_col, dst_col, epoch: bool =
     return meta if len(meta.columns) else None
 
 
+def _binary_labels(raw: pd.Series) -> pd.Series:
+    """A label column holding only 0/1 means normal/attack; name it so the table can map it."""
+    s = raw.astype(str).str.strip()
+    if len(s) and s.isin(["0", "1", "0.0", "1.0"]).all():
+        return s.str.replace(".0", "", regex=False).map({"0": "Binary label 0", "1": "Binary label 1"})
+    return raw
+
+
 def adapt_cicflowmeter(df: pd.DataFrame, family: str) -> Adapted:
     res = from_cicflowmeter(df)
     variants = {f: CANONICAL for f in FEATURE_COLUMNS_V2}
@@ -219,7 +249,7 @@ def adapt_cicflowmeter(df: pd.DataFrame, family: str) -> Adapted:
     lab = _col(df, "Label") or _col(df, "Class")
     if lab is None:
         raise ValueError("No Label/Class column found.")
-    labels = normalize_labels(df[lab])
+    labels = normalize_labels(_binary_labels(df[lab]))
     meta = _meta(df, family,
                  _col(df, "Timestamp"),
                  _col(df, "Source IP", "Src IP"),
@@ -336,12 +366,97 @@ def adapt_unsw(df: pd.DataFrame) -> Adapted:
                    notes, {f: src.get(f) for f in FEATURE_COLUMNS_V2}, protocol_values, meta)
 
 
+def adapt_window_aggregate(df: pd.DataFrame) -> Adapted:
+    """Flooding-based DDoS layout: each row summarises a WINDOW of packets, not one flow.
+
+    Columns such as Avg_syn_flag (share of packets with SYN), Duration_window_flow,
+    Avg/Min/Max/StDev_delta_time and _payload are mapped onto the closest canonical
+    features and marked approximate; there is no forward/backward split.
+    """
+    col = lambda *a: _col(df, *a)  # noqa: E731
+    need = {"Duration_window_flow": col("Duration_window_flow"), "Avg_delta_time": col("Avg_delta_time"),
+            "Avg_payload": col("Avg_payload"), "Label": col("Label")}
+    missing = [k for k, v in need.items() if v is None]
+    if missing:
+        raise ValueError(f"Window-aggregated layout: columns missing: {', '.join(missing)}")
+
+    dur = _num(df, need["Duration_window_flow"])
+    d = dur.clip(lower=1e-6)
+    gap = _num(df, need["Avg_delta_time"])
+    pkts = (dur / gap.where(gap > 0)).round() + 1          # n packets -> n-1 gaps
+    payload = _num(df, need["Avg_payload"])
+    X = pd.DataFrame(index=df.index)
+    av, var, notes, src = {}, {}, {}, {}
+    win = "window-aggregate"
+
+    def put(feat, values, level, variant=win, from_col=None, note=None):
+        X[feat] = values
+        av[feat], var[feat], src[feat] = level, variant, from_col
+        if note:
+            notes[feat] = note
+
+    put("flow_duration", dur, APPROXIMATE, from_col=need["Duration_window_flow"],
+        note="duration of a packet window, not of one flow")
+    put("flow_packets_per_s", pkts / d, APPROXIMATE, note="packets = window duration / mean gap + 1")
+    put("flow_bytes_per_s", pkts * payload / d, APPROXIMATE, note="estimated packets x mean payload / duration")
+    for f in ("fwd_packets", "bwd_packets", "fwd_bytes_total", "bwd_bytes_total",
+              "fwd_packets_per_s", "bwd_packets_per_s"):
+        put(f, np.nan, UNAVAILABLE, CANONICAL, note="window statistics have no forward/backward split")
+    for feat, name in (("pkt_len_mean", "Avg_payload"), ("pkt_len_std", "StDev_payload"),
+                       ("pkt_len_max", "Max_payload"), ("pkt_len_min", "Min_payload")):
+        c = col(name)
+        put(feat, _num(df, c), APPROXIMATE if c else UNAVAILABLE, from_col=c)
+    c = col("Avg_pkts_lenght", "Avg_pkts_length")
+    put("avg_packet_size", _num(df, c), APPROXIMATE if c else UNAVAILABLE, "includes-headers", c,
+        "mean packet length including headers")
+    for feat, name in (("syn_count", "Avg_syn_flag"), ("ack_count", "Avg_ack_flag"), ("fin_count", "Avg_fin_flag"),
+                       ("rst_count", "Avg_rst_flag"), ("psh_count", "Avg_psh_flag")):
+        c = col(name)
+        if c is None:
+            put(feat, np.nan, UNAVAILABLE, CANONICAL)
+        else:
+            share = _num(df, c)
+            put(feat, (share > 0).astype(float).where(share.notna()), APPROXIMATE, "presence-0/1", c,
+                "share of packets with the flag, reduced to 0/1 presence")
+    for feat, name in (("flow_iat_mean", "Avg_delta_time"), ("flow_iat_std", "StDev_delta_time"),
+                       ("flow_iat_max", "Max_delta_time"), ("flow_iat_min", "Min_delta_time")):
+        c = col(name)
+        put(feat, _num(df, c), APPROXIMATE if c else UNAVAILABLE, from_col=c)
+
+    # Protocol: the window's majority protocol from the TCP/UDP/ICMP packet shares.
+    shares = pd.DataFrame({6: _num(df, col("Avg_TCP_pkt")), 17: _num(df, col("Avg_UDP_pkt")),
+                           1: _num(df, col("Avg_ICMP_pkt"))}).fillna(0.0)
+    proto = shares.idxmax(axis=1).where(shares.max(axis=1) > 0, -1).astype(int)
+    oh = protocol_one_hot(proto)
+    for f in ("is_tcp", "is_udp", "is_icmp"):
+        put(f, oh[f].to_numpy(), APPROXIMATE, CANONICAL, note="majority protocol of the packet window")
+    is_udp = pd.Series(oh["is_udp"].to_numpy(), index=df.index)
+    put("udp_packet_count", pkts * is_udp, APPROXIMATE)
+    put("udp_byte_rate", X["flow_bytes_per_s"] * is_udp, APPROXIMATE)
+    protocol_values = {int(k): int(v) for k, v in proto.value_counts().items()}
+
+    labels = normalize_labels(df[need["Label"]])
+    return Adapted("window-aggregate", X[FEATURE_COLUMNS_V2], labels,
+                   {f: av[f] for f in FEATURE_COLUMNS_V2}, {f: var[f] for f in FEATURE_COLUMNS_V2},
+                   notes, {f: src.get(f) for f in FEATURE_COLUMNS_V2}, protocol_values, None)
+
+
+WIRESHARK_IO_GRAPH_ERROR = (
+    "This is a Wireshark I/O graph export: packet counts per time interval, with no flows and no "
+    "attack labels, so a flow-level model cannot be trained on it. Upload the capture itself on the "
+    "PCAP Analysis page, or export labelled flows with CICFlowMeter.")
+
+
 def adapt(df: pd.DataFrame, family: str) -> Adapted:
     if family.startswith("cicflowmeter"):
         return adapt_cicflowmeter(df, family)
     if family == "unsw-nb15":
         return adapt_unsw(df)
-    raise ValueError("Unknown schema: no CICFlowMeter or UNSW-NB15 flow columns were found.")
+    if family == "window-aggregate":
+        return adapt_window_aggregate(df)
+    if family == "wireshark-io-graph":
+        raise ValueError(WIRESHARK_IO_GRAPH_ERROR)
+    raise ValueError("Unknown schema: no CICFlowMeter, UNSW-NB15 or window-aggregated columns were found.")
 
 
 # ---------------------------------------------------------------------------

@@ -144,15 +144,6 @@ def train_all(cfg: Config) -> dict:
     print(f"[train] saved artifacts to {art}")
 
     _save_live_sample(df, cfg)
-
-    try:
-        from . import cloud_sync
-        n = cloud_sync.upload_artifacts(art)
-        if n:
-            print(f"[train] uploaded {n} artifacts to S3")
-    except Exception as e:
-        print(f"[train] S3 upload skipped: {e}")
-
     return metadata
 
 

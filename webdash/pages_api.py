@@ -30,7 +30,7 @@ from resources import (
 
 pages = Blueprint("pages", __name__)
 RAW = cfg.paths.data_raw
-WINDOW_CHOICES = (2.0, 5.0, 10.0)
+WINDOW_CHOICES = (1.0, 2.0, 5.0, 10.0)   # 1 s: replay at 1x refreshes every second
 
 
 def _err(msg: str, code: int = 400):
@@ -68,9 +68,9 @@ def pcap_upload():
     except KeyError as e:
         return _err(str(e))
     try:
-        window = float(request.form.get("window", 5))
+        window = float(request.form.get("window", 1))
     except ValueError:
-        window = 5.0
+        window = 1.0
     if window not in WINDOW_CHOICES:
         return _err(f"Window must be one of {WINDOW_CHOICES} seconds.")
     mgr = pcap_jobs()

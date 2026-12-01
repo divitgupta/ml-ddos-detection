@@ -8,12 +8,8 @@ catboost>=1.2.8
 joblib>=1.3
 pyyaml>=6.0
 
-# Dashboard (Flask), demo web service + load generation
+# Dashboard
 flask>=3.0
-gunicorn>=21.0
-
-# Cloud (optional, used by cloud_sync.py for S3/CloudWatch)
-boto3>=1.34
 
 # Dev
 pytest>=8.0

@@ -4,18 +4,25 @@
   "features": {
     "ghcr.io/devcontainers/features/common-utils:2": {}
   },
-  "forwardPorts": [8501, 8000],
+  "hostRequirements": { "cpus": 2, "memory": "8gb" },
+
+  // Live (TShark) capture inside the container needs raw-socket rights.
+  "capAdd": ["NET_RAW", "NET_ADMIN"],
+
+  "forwardPorts": [8501],
   "portsAttributes": {
-    "8501": { "label": "Dashboard", "onAutoForward": "openBrowser" },
-    "8000": { "label": "Web service", "onAutoForward": "silent" }
+    "8501": { "label": "DDoS dashboard", "onAutoForward": "openBrowser" }
   },
+
+  // Once, when the Codespace is created: install, set up TShark, train the models.
   "postCreateCommand": "bash .devcontainer/postCreate.sh",
+  // Every start (also after the Codespace was stopped and resumed): launch the dashboard.
+  "postStartCommand": "bash .devcontainer/start-dashboard.sh",
+
   "customizations": {
     "vscode": {
       "extensions": ["ms-python.python"],
-      "settings": {
-        "python.defaultInterpreterPath": "/usr/local/bin/python"
-      }
+      "settings": { "python.defaultInterpreterPath": "/usr/local/bin/python" }
     }
   }
 }

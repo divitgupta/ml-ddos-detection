@@ -1,9 +1,8 @@
-"""Detection engine used by the dashboards and the live service.
+"""Detection engine used by the dashboard and scripts.
 
 A thin wrapper over predictor.Predictor (the model registry), kept so existing
-callers (live.py, the on-EC2 capture loop) work
-unchanged. Model names are registry ids: "XGBoost" (active version) or
-"XGBoost@v1-legacy".
+callers work unchanged. Model names are registry ids: "XGBoost" (active version) or
+"XGBoost@v2".
 """
 
 from __future__ import annotations

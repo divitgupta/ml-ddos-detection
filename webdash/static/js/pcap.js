@@ -81,7 +81,7 @@ async function follow(id) {
         if (j.status === "done") selectJob(id);
         break;
       }
-      await new Promise((r) => setTimeout(r, 600));
+      await new Promise((r) => setTimeout(r, 1000));
     }
   } finally { P.polling = false; }
 }

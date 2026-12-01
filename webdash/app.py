@@ -11,16 +11,17 @@ Traffic sources: synthetic (profile generator over real hold-out flows), live
 TShark capture (with optional injected flows on top, labelled as simulated) and
 PCAP replay (recorded files, never altered).
 
-Run locally:   python webdash/app.py            (http://localhost:8501)
-Run (prod):    gunicorn -w 1 webdash.app:app -b 0.0.0.0:8501
-  Use ONE worker: the live timeline and alerts are kept in process memory.
+Run:   python webdash/app.py      (http://localhost:8501; in a Codespace it starts by itself)
+  One process only: the live timeline and alerts are kept in process memory.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import sys
 import threading
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -32,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from ddos.capture import capture_window, tshark_available  # noqa: E402
+from ddos.capture import LiveCapture, default_interface, tshark_available  # noqa: E402
 from ddos.features import FEATURE_COLUMNS_V2, FEATURE_GROUPS_V2, FEATURE_INFO_V2, protocol_name  # noqa: E402
 from ddos.predictor import SchemaError  # noqa: E402
 from ddos.traffic_profiles import load_profiles  # noqa: E402
@@ -47,7 +48,7 @@ ATTACK_RAMP = [0, 15, 40, 70, 100]       # injected attack flows per window, by 
 BENIGN_FLOWS = (32, 44)                  # normal flows per synthetic window
 RED_MIN_FLOWS, RED_MIN_SHARE = 3, 0.05   # banner turns red at >= 3 DDoS flows and >= 5% of the window
 MAX_FLOWS_OUT = 200
-WINDOW_SECONDS = 5.0
+LIVE_WINDOW_SECONDS = 1.0                # live windows: the page refreshes once a second
 
 _lock = threading.Lock()
 _rng = np.random.default_rng()
@@ -90,10 +91,11 @@ def api_models():
         models = p.models()
         default = p.default_model()
     except Exception as e:  # no registry yet
-        return jsonify({"models": [], "default": None, "error": str(e), "live_capture": tshark_available()})
+        return jsonify({"models": [], "default": None, "error": str(e), "live_capture": tshark_available(),
+                        "default_interface": default_interface()})
     jobs = [j for j in pcap_jobs().list() if j["status"] == "done" and j["window_count"]]
     return jsonify({"models": models, "default": default, "live_capture": tshark_available(),
-                    "pcap_jobs": jobs})
+                    "default_interface": default_interface(), "pcap_jobs": jobs})
 
 
 @app.route("/api/schema")
@@ -153,6 +155,7 @@ def api_reset():
     global _state
     with _lock:
         _state = _fresh_state()
+    _stop_live()
     # The mitigation audit log on disk is never cleared from the dashboard.
     return jsonify({"ok": True, "audit_log": str(cfg.paths.artifacts / "mitigation_log.jsonl")})
 
@@ -210,12 +213,77 @@ def _attackers(scored: pd.DataFrame) -> list[dict]:
     return sorted(out, key=lambda r: (-r["max_risk"], -r["flows"]))
 
 
+MAX_REPLAY_BATCH = 20   # PCAP windows one request may advance
+
+
 @app.route("/api/step", methods=["POST"])
 def api_step():
+    """One window, or for PCAP replay up to MAX_REPLAY_BATCH consecutive windows.
+
+    Replaying at 5x or max speed over a slow link (an SSH tunnel to another region
+    takes ~1-2 s per request) would otherwise be capped at one window per round trip.
+    Every window is processed in full (timeline, alerts, mitigation); only the last
+    one's detail is returned, and the timeline in it already holds all of them.
+    """
     data = request.get_json(silent=True) or {}
+    n = 1
+    if data.get("source") == "pcap":
+        try:
+            n = max(1, min(int(data.get("windows") or 1), MAX_REPLAY_BATCH))
+        except (TypeError, ValueError):
+            n = 1
+    for _ in range(n - 1):
+        rv = app.make_response(_step(data))
+        if rv.status_code != 200 or (rv.get_json(silent=True) or {}).get("error"):
+            return rv
+    return _step(data)
+
+
+_live_lock = threading.Lock()
+_live: dict = {"capture": None}
+
+
+def _stop_live() -> None:
+    with _live_lock:
+        cap, _live["capture"] = _live["capture"], None
+    if cap is not None:
+        cap.stop()
+
+
+def _live_window(iface: str) -> pd.DataFrame:
+    """Flows captured on `iface` since the previous call; starts TShark on first use.
+
+    One TShark process keeps running between calls (see LiveCapture), so a window is
+    simply "the last second" and the page can refresh every second.
+    """
+    fresh = False
+    with _live_lock:
+        cap = _live["capture"]
+        if cap is not None and not cap.alive() and not cap.stopped:
+            _live["capture"] = None                      # crashed: report why, restart next time
+            raise RuntimeError(cap.failure_reason())
+        if cap is None or cap.stopped or cap.interface != iface or cap.age() > LiveCapture.max_age_s:
+            if cap is not None:
+                cap.stop()
+            cap = _live["capture"] = LiveCapture(iface)
+            fresh = True
+    if fresh:
+        time.sleep(LIVE_WINDOW_SECONDS)                  # let TShark start and collect the first second
+    try:
+        return cap.take_window()
+    except RuntimeError:
+        with _live_lock:
+            if _live["capture"] is cap:
+                _live["capture"] = None
+        raise
+
+
+def _step(data: dict):
     source = data.get("source", "synthetic")
     if source not in ("synthetic", "live", "pcap"):
         return jsonify({"error": f"Unknown traffic source {source!r}"}), 400
+    if source != "live":
+        _stop_live()
     try:
         pred = predictor()
         model = data.get("model") or pred.default_model()
@@ -248,22 +316,20 @@ def api_step():
     elif source == "live":
         if not tshark_available():
             return jsonify({"error": "TShark is not installed on this server."}), 400
-        iface = (data.get("interface") or "en0").strip()
+        iface = (data.get("interface") or default_interface()).strip()
         try:
-            captured = capture_window(interface=iface, window_seconds=WINDOW_SECONDS)
+            captured = _live_window(iface)
         except Exception as e:
             return jsonify({"error": f"TShark capture failed: {e}", "source": "live"})
         window_info.update(interface=iface, captured_packets=captured.attrs.get("packets", 0),
-                           captured_flows=len(captured))
+                           captured_flows=len(captured), window_seconds=captured.attrs.get("window_seconds"))
         parts = [_label_flows(captured, env, "captured")] if len(captured) else []
         if n_attack and gen is not None:
             inj, info = gen.window(env, 0, scenario, n_attack)
             parts.append(inj)
             window_info.update(injected=info.injected, trained=info.trained, scenario_source=info.source)
-        if not parts:
-            return jsonify({"error": "No packets captured in that window — try another interface "
-                                     "or generate some traffic.", "source": "live"})
-        flows = pd.concat(parts, ignore_index=True)
+        # A quiet second is a normal (empty) window, not an error.
+        flows = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=FEATURE_COLUMNS_V2)
     else:
         job_id = data.get("pcap_job") or ""
         job = pcap_jobs().get(job_id)
@@ -362,4 +428,8 @@ app.register_blueprint(pages)
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=8501, threaded=True)
+    # HTTP/1.1 keeps browser connections open between requests, so the once-a-second
+    # refresh doesn't pay for a new connection through the Codespaces port forwarder.
+    from werkzeug.serving import WSGIRequestHandler
+    WSGIRequestHandler.protocol_version = "HTTP/1.1"
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 8501)), threaded=True)

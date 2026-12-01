@@ -63,6 +63,22 @@ def tshark_available() -> bool:
     return tshark_path() is not None
 
 
+def default_interface() -> str:
+    """The interface that carries the default route: en0 on a Mac, eth0 in a Codespace."""
+    probes = (["ip", "route", "show", "default"], ["route", "-n", "get", "default"])
+    for cmd in probes:
+        try:
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=3).stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+        words = out.split()
+        if "dev" in words and words.index("dev") + 1 < len(words):            # Linux: "... dev eth0 ..."
+            return words[words.index("dev") + 1]
+        if "interface:" in words and words.index("interface:") + 1 < len(words):  # macOS: "interface: en0"
+            return words[words.index("interface:") + 1]
+    return "en0" if os.uname().sysname == "Darwin" else "eth0"
+
+
 def tshark_command(source_args: list[str]) -> list[str]:
     """Build a TShark command that prints TSHARK_FIELDS, tab-separated.
 
@@ -126,6 +142,104 @@ def capture_window(
         reason = next((ln for ln in lines if "permission" in ln.lower()), lines[0] if lines else f"exit {proc.returncode}")
         raise RuntimeError(reason.removeprefix("tshark: "))
     return aggregate_packets(rows, window_seconds)
+
+
+class LiveCapture:
+    """One long-running TShark process, cut into windows on demand.
+
+    Starting TShark costs about a second of CPU and ~170 MB, so the dashboard keeps a
+    single process running and calls `take_window()` once a second: each call returns
+    the flows of the packets that arrived since the previous call. Consecutive windows
+    therefore neither overlap nor leave gaps between captures.
+
+    The process stops itself after `idle_stop_s` without a `take_window()` call (the
+    dashboard was paused or closed), and the dashboard restarts it every
+    `max_age_s` so TShark's per-packet bookkeeping cannot grow without bound.
+    """
+
+    max_rows = 200_000          # packets buffered between two windows (a flood is capped, not OOM)
+    idle_stop_s = 60.0
+    max_age_s = 600.0
+
+    def __init__(self, interface: str, bpf_filter: str = "ip or ip6", cmd: list[str] | None = None):
+        import threading
+        import time
+
+        self.interface = interface
+        if cmd is None:
+            # -l flushes every packet line, so the pipe delivers packets as they arrive.
+            cmd = tshark_command(["-i", interface, "-l", "-f", bpf_filter])
+        self._time = time.monotonic
+        self._lock = threading.Lock()
+        self._rows: list[dict] = []
+        self._dropped = 0
+        self._stderr: list[str] = []
+        self.started = self._last_take = self._time()
+        self.stopped = False        # True once stop() ran (idle or replaced), not a crash
+        try:
+            self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                         text=True, bufsize=1)
+        except FileNotFoundError as e:
+            raise RuntimeError("TShark not found; install Wireshark/tshark.") from e
+        for target in (self._pump_stdout, self._pump_stderr, self._watchdog):
+            threading.Thread(target=target, daemon=True).start()
+
+    def _pump_stdout(self) -> None:
+        for row in parse_tshark_lines(self.proc.stdout):
+            with self._lock:
+                if len(self._rows) < self.max_rows:
+                    self._rows.append(row)
+                else:
+                    self._dropped += 1
+
+    def _pump_stderr(self) -> None:
+        for line in self.proc.stderr:
+            line = line.strip()
+            if line and len(self._stderr) < 50:
+                self._stderr.append(line)
+
+    def _watchdog(self) -> None:
+        import time
+
+        while self.alive():
+            time.sleep(1.0)
+            if self._time() - self._last_take > self.idle_stop_s:
+                self.stop()
+
+    def alive(self) -> bool:
+        return self.proc.poll() is None
+
+    def age(self) -> float:
+        return self._time() - self.started
+
+    def failure_reason(self) -> str:
+        """TShark's own explanation, e.g. "You don't have permission to capture on that device"."""
+        lines = [ln.removeprefix("tshark: ") for ln in self._stderr if not ln.startswith("Capturing on")]
+        reason = next((ln for ln in lines if "permission" in ln.lower()), lines[0] if lines else None)
+        return reason or f"TShark stopped (exit {self.proc.poll()})"
+
+    def take_window(self) -> pd.DataFrame:
+        """Flows from the packets captured since the previous call (or since start)."""
+        now = self._time()
+        with self._lock:
+            rows, self._rows = self._rows, []
+            dropped, self._dropped = self._dropped, 0
+            span = max(now - self._last_take, 1e-3)
+            self._last_take = now
+        if not rows and not self.alive():
+            raise RuntimeError(self.failure_reason())
+        df = aggregate_packets(rows, span)
+        df.attrs.update(window_seconds=round(span, 3), dropped_packets=dropped)
+        return df
+
+    def stop(self) -> None:
+        self.stopped = True
+        if self.alive():
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
 
 
 def simulate_window(

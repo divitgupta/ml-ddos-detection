@@ -295,9 +295,9 @@ def test_registry_versions_and_activation(tmp_path, data):
 LEGACY = ROOT / "artifacts"
 
 
-@pytest.mark.skipif(not (LEGACY / "metadata.json").exists() or not (LEGACY / "xgboost.joblib").exists(),
+@pytest.mark.skipif(not (LEGACY / "metadata.json").exists() or not (LEGACY / "threshold_baseline.joblib").exists(),
                     reason="pre-v2 artifacts not present")
-def test_legacy_models_import_as_v1(tmp_path):
+def test_only_the_v1_threshold_baseline_is_imported(tmp_path):
     art = tmp_path / "art"
     art.mkdir()
     for f in ("metadata.json", "metrics.json", "scaler.joblib", "random_forest.joblib", "xgboost.joblib",
@@ -306,11 +306,12 @@ def test_legacy_models_import_as_v1(tmp_path):
             shutil.copy(LEGACY / f, art / f)
     reg = ModelRegistry(art / "models")
     imported = reg.import_legacy(art)
-    assert "XGBoost" in imported and reg.import_legacy(art) == []          # idempotent
-    m = reg.load("XGBoost", LEGACY_VERSION)
+    assert imported == ["ThresholdBaseline"] and reg.import_legacy(art) == []   # idempotent
+    assert set(reg.models()) == {"ThresholdBaseline"}                          # no v1 RF / XGBoost / IF
+    m = reg.load("ThresholdBaseline", LEGACY_VERSION)
     assert m.schema["schema"] == "legacy-14"
-    legacy_f1 = json.loads((art / "metrics.json").read_text())["models"]["XGBoost"]["f1"]
-    assert m.metrics["final_test"]["f1"] == legacy_f1                       # deck numbers preserved
+    legacy_f1 = json.loads((art / "metrics.json").read_text())["models"]["ThresholdBaseline"]["f1"]
+    assert m.metrics["final_test"]["f1"] == legacy_f1
     row = pd.DataFrame([dict.fromkeys(m.features, 1.0)])
     assert m.pipeline.predict_proba(row).shape == (1, 2)
 

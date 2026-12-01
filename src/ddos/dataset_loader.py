@@ -22,13 +22,13 @@ import numpy as np
 import pandas as pd
 
 from . import dataset_preprocessor as dp
-from .feature_extractor import FLAG_FEATURES, norm_col
+from .feature_extractor import CICFLOWMETER_ALIASES, FLAG_FEATURES, norm_col
 from .features import APPROXIMATE, NATIVE
 
 UPLOAD_FOLDER = "uploaded"
 MAX_UPLOAD_BYTES = 500 * 1024 * 1024
 CHUNK_ROWS = 200_000
-PROFILE_VERSION = 1
+PROFILE_VERSION = 2   # bumped: new families + aliases, so cached "incompatible" profiles are redone
 
 # UNSW-NB15_1..4.csv ship without a header row (names are in NUSW-NB15_features.csv).
 UNSW_RAW_COLUMNS = [
@@ -46,9 +46,17 @@ FAMILY_NAMES = {
     "cicflowmeter-2017": "CICFlowMeter (CIC-IDS2017 layout)",
     "cicflowmeter-2018": "CICFlowMeter (CSE-CIC-IDS2018 layout)",
     "cicflowmeter-2019": "CICFlowMeter (CIC-DDoS2019 layout)",
+    "cicflowmeter-subset": "CICFlowMeter subset (selected features only)",
+    "window-aggregate": "Window-aggregated packet statistics (flooding datasets)",
     "unsw-nb15": "UNSW-NB15 (Argus/Bro features)",
+    "wireshark-io-graph": "Wireshark I/O graph export (packet counts per interval)",
     "unknown": "Unknown schema",
 }
+
+# Columns that identify the window-aggregated "Flooding Based DDoS" layout.
+_WINDOW_SIGNATURE = {"avgsynflag", "durationwindowflow", "avgdeltatime", "avgpayload"}
+# Every CICFlowMeter spelling we can map; a file needs a few of them plus a label.
+_CIC_KNOWN = {norm_col(a) for aliases in CICFLOWMETER_ALIASES.values() for a in aliases} | {"protocol"}
 
 
 @dataclass
@@ -119,12 +127,19 @@ def detect_family(columns: list[str]) -> str:
     cols = {norm_col(c) for c in columns}
     if _UNSW_SIGNATURE <= cols:
         return "unsw-nb15"
-    if "flowduration" in cols and ({"totalfwdpackets", "totfwdpkts"} & cols):
+    if "flowduration" in cols and ({"totalfwdpackets", "totfwdpkts", "totalfwdpacket"} & cols):
         if "totfwdpkts" in cols:
             return "cicflowmeter-2018"
         if "fwdpacketslengthtotal" in cols or "simillarhttp" in cols or "inbound" in cols:
             return "cicflowmeter-2019"
         return "cicflowmeter-2017"
+    if _WINDOW_SIGNATURE <= cols:
+        return "window-aggregate"
+    if ({"label", "class"} & cols) and len(_CIC_KNOWN & cols) >= 4:
+        return "cicflowmeter-subset"
+    # Wireshark "I/O Graph" CSV export (often ';'-separated, so it can arrive as one column).
+    if any("intervalstart" in c for c in cols):
+        return "wireshark-io-graph"
     return "unknown"
 
 

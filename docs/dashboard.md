@@ -1,15 +1,21 @@
 # The dashboard
 
-`make dashboard` starts it at http://localhost:8501. It is a Flask JSON API
-(`webdash/app.py`, `webdash/pages_api.py`) with a plain HTML/CSS/JS front end
-and Chart.js, with one script per page in `webdash/static/js/`.
+In a Codespace it starts by itself on port 8501 (locally: `make dashboard`,
+http://localhost:8501). It is a Flask JSON API (`webdash/app.py`,
+`webdash/pages_api.py`) with a plain HTML/CSS/JS front end and Chart.js, with
+one script per page in `webdash/static/js/`.
+
+**Every graph on the Live Detection page refreshes once a second.** Each second
+the page asks the server for the next window: one second of synthetic or live
+traffic, or the next recorded window(s) of a PCAP replay. Job progress on the
+other pages (PCAP processing, training, profiling) is also polled every second.
 
 ## The six pages
 
 | Page | What it does |
 |---|---|
 | **Live Detection** | One continuous traffic stream with a **Launch DDoS attack** button, on synthetic, live (TShark) or PCAP-replay traffic |
-| **PCAP Analysis** | Upload a `.pcap` / `.pcapng` (≤ 200 MB). It is split into 5 s windows, scored and summarised (protocols, services, top talkers, flagged sources), and can be replayed in Live Detection at 1×, 5× or max speed. These are predictions only: a PCAP has no ground truth |
+| **PCAP Analysis** | Upload a `.pcap` / `.pcapng` (≤ 200 MB). It is split into 1 s windows (2, 5 or 10 s optional), scored and summarised (protocols, services, top talkers, flagged sources), and can be replayed in Live Detection at 1× (real time: with 1 s windows, one window a second), 5× or max (10 windows a second) speed. These are predictions only: a PCAP has no ground truth |
 | **Dataset Manager** | List, upload (≤ 500 MB) and profile CSV datasets: rows, labels, duplicates, missing and infinite values, the protocol values found, the feature-availability grid and the label mapping. Check whether datasets can be combined, and export the processed CSV |
 | **Model Training** | Choose datasets, target, combine strategy and, per model, hold-out ratio (80:20 / 75:25 / 70:30) or 5-fold CV, and the split type. Runs in the background with progress. Every run becomes a new registry version, which can be activated |
 | **Model Comparison** | Final-test table with CV mean ± std, quality / error / speed charts, ROC and PR curves (log or linear scale), confusion matrices |
@@ -20,13 +26,13 @@ and Chart.js, with one script per page in `webdash/static/js/`.
 1. **Target environment**: choose Banking, Healthcare or Military. This only
    changes the service names, ports and IP ranges of the simulated traffic.
 2. **ML model**: choose one of the 10 models or the ensemble.
-3. **▶ Start traffic**: a continuous stream of normal flows, 32–44 per window.
+3. **▶ Start traffic**: a continuous stream of normal flows, 32–44 per second.
    These are real benign CIC-DDoS2019 flows from the hold-out set, re-addressed
    to the chosen environment's services (`10.x` addresses). The banner stays green.
 4. **⚡ Launch DDoS attack**: choose a scenario first (SYN, UDP, ICMP or HTTP
    flood). Attack flows from `203.0.113.x` and `198.51.100.x` (address ranges
    reserved for documentation, RFC 5737) are added on top. They ramp up over
-   four windows: 15 → 40 → 70 → 100 flows.
+   four seconds: 15 → 40 → 70 → 100 flows.
 5. **Observe**: the banner, counters, timeline, protocol and service charts,
    the flows table (click a row to see its 28 feature values) and the alerts
    table update every window. Every alert gets a dry-run mitigation action.
@@ -53,7 +59,7 @@ two-part red rule stops a single stray false positive from turning the banner re
 | Source | What feeds the models | Notes |
 |---|---|---|
 | **Synthetic** | Real benign hold-out flows plus injected attack flows | The default. Works everywhere, including Codespaces |
-| **Live (TShark)** | Packets captured on an interface (e.g. `en0`, `eth0`), turned into flows every window | Needs TShark and capture permission. Injected attack flows can be added on top and are always labelled *simulated* |
+| **Live (TShark)** | Packets captured on an interface (`eth0` in a Codespace, `en0` on a Mac). One TShark process keeps running; every second the packets since the previous second become flows | Needs TShark and capture permission. A quiet second is an empty window, not an error. Injected attack flows can be added on top and are always labelled *simulated* |
 | **PCAP replay** | Windows from a file analysed on the PCAP Analysis page | The attack button is disabled: recorded traffic is not altered |
 
 Every flow carries its origin (`synthetic-normal`, `injected-attack`, `captured`
@@ -62,10 +68,9 @@ or `pcap`). The origin is shown in the flows table and is **never** a model inpu
 **Capture permission:**
 - **macOS:** install Wireshark and run the *Install ChmodBPF* package from its
   disk image, then restart the dashboard.
-- **Codespaces:** TShark is installed by the setup script. If capture reports
-  "permission denied", run `newgrp wireshark` in the terminal before
-  `make dashboard`. A Codespace only sees its own traffic (interface `eth0`).
-- **AWS:** `scripts/deploy_app.sh` prints the interface name to use.
+- **Codespaces:** the setup script installs TShark and gives `dumpcap` the
+  capture capabilities, and the container is started with `NET_RAW`/`NET_ADMIN`,
+  so it works without root. A Codespace only sees its own traffic (`eth0`).
 
 Without permission, the Live source shows TShark's error message and the other
 sources keep working.

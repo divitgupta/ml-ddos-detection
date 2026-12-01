@@ -1,6 +1,6 @@
 # Canonical flow-feature schema (v2, 28 features)
 
-Every model in the registry (except the `v1-legacy` versions) reads exactly these
+Every model in the registry (except the v1 threshold baseline) reads exactly these
 28 features, in this order. The list lives in one place,
 `ddos.features.FEATURE_COLUMNS_V2`, and a test checks that it has 28 entries.
 The dashboard reads the names, units and order from `/api/schema`, so nothing
@@ -143,8 +143,9 @@ cross-dataset splits, never as a feature.
 
 Two differences remain, and both are listed as limitations:
 
-1. **Flows are cut at the window edge.** A live or PCAP window is a few seconds
-   long. CICFlowMeter only closes a flow after a 120 s timeout or a FIN. A long
+1. **Flows are cut at the window edge.** A live window is one second long, a PCAP
+   window 1 s by default (2, 5 or 10 s optional). CICFlowMeter only closes a flow
+   after a 120 s timeout or a FIN. A long
    benign connection therefore looks shorter and faster live than it did in
    training.
 2. **Single-packet flows are skipped** (`MIN_PACKETS = 2`), because they have no
@@ -154,7 +155,8 @@ Two differences remain, and both are listed as limitations:
 
 ## Legacy schema (v1, 14 features)
 
-The original models (`v1-legacy`, the numbers in the presentation deck) use the
-older 14-feature schema `ddos.features.FEATURE_COLUMNS` (9 kept after feature
-selection). They stay in the registry so those numbers can be reproduced. The
-dashboard lists them as `<model>@v1-legacy`.
+The first pipeline used the older 14-feature schema `ddos.features.FEATURE_COLUMNS`
+(9 kept after feature selection). Only its rule-based **Threshold baseline**
+(version `v1-legacy`) is still in the registry, so the fixed rules can be run
+live next to the ML models. The v1 Random Forest, XGBoost and Isolation Forest
+are not offered any more; the 28-feature models replace them.

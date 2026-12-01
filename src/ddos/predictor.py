@@ -7,7 +7,7 @@
         -> attack family for flagged flows (AttackType model)
 
 A model id is a registry name ("XGBoost") for the active version, or
-"name@version" ("XGBoost@v1-legacy") for a specific one.
+"name@version" ("XGBoost@v2") for a specific one.
 
 Schema checks: flows must carry the model's features. A missing feature is
 imputed by the saved pipeline and listed in the result (canonical models), or
@@ -65,10 +65,6 @@ class Predictor:
             entry = reg[name]
             active = entry["active"]
             out.append(self._describe(name, active, entry["versions"][active], legacy_alias=False))
-        for name in names:
-            entry = reg[name]
-            if entry["active"] != LEGACY_VERSION and LEGACY_VERSION in entry["versions"]:
-                out.append(self._describe(name, LEGACY_VERSION, entry["versions"][LEGACY_VERSION], legacy_alias=True))
         return out
 
     @staticmethod
@@ -137,7 +133,8 @@ class Predictor:
         if out.empty:
             for c in ("probability", "risk_score", "classification", "recommended_action", "confidence", "attack_type"):
                 out[c] = pd.Series(dtype=object)
-            return Prediction(out, {"model": lm.name, "version": lm.version, "n_features": len(lm.features)})
+            return Prediction(out, {"model": lm.name, "version": lm.version, "n_features": len(lm.features),
+                                    "label": LABELS.get(lm.name, lm.name)})
         X, report = self.features_for(out, lm, strict)
         probs = np.clip(ev.scores_of(lm.pipeline, X), 0.0, 1.0)
         assessed = [assess(float(p), self.risk) for p in probs]

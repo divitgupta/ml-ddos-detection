@@ -21,7 +21,6 @@ if str(ROOT / "src") not in sys.path:
 
 from ddos.config import load_config  # noqa: E402
 from ddos.mitigation import MitigationController  # noqa: E402
-from ddos.model_registry import LEGACY_VERSION as LEGACY  # noqa: E402
 from ddos.pcap_processor import PcapJobManager  # noqa: E402
 from ddos.predictor import Predictor  # noqa: E402
 from ddos.traffic_profiles import default_generator  # noqa: E402
@@ -124,11 +123,9 @@ def active_benchmark(include_curves: bool = True) -> dict:
     """Offline metrics of the active canonical-schema models, plus the rule baseline.
 
     Built from the registry, so activating another version updates every page.
-    Legacy (v1) versions are listed separately: they were measured on a
-    different test set and are not mixed into the comparison.
     """
     reg = predictor().registry
-    out = {"models": {}, "legacy": {}, "attack_type": None, "baseline": None, "data": None}
+    out = {"models": {}, "attack_type": None, "baseline": None, "data": None}
     for name, entry in reg.models().items():
         version = entry.get("active")
         if not version:
@@ -152,13 +149,6 @@ def active_benchmark(include_curves: bool = True) -> dict:
             row["final_test"].pop("pr_curve", None)
         if meta.get("schema") != "legacy-14":
             out["models"][name] = row
-    # v1-legacy versions (the presentation models), active or not.
-    for name, entry in reg.models().items():
-        if LEGACY in entry.get("versions", {}):
-            m = reg.metrics(name, LEGACY)
-            out["legacy"][name] = {"version": LEGACY, "active": entry.get("active") == LEGACY,
-                                   "final_test": m.get("final_test") or {},
-                                   "note": "measured on the pre-v2 test set (14-feature schema)"}
     bench_path = cfg.paths.artifacts / "benchmark.json"
     if bench_path.exists():
         b = json.loads(bench_path.read_text())
