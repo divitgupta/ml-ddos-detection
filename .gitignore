@@ -24,3 +24,11 @@ artifacts/
 *.pem
 *.key
 .env
+
+# Posters, paper, slides and synopsis are kept outside the repository (in the EL folder)
+ML_DDoS_Detection_*
+Synopsis_*
+*.pptx
+*.docx
+*.doc
+.Rhistory
