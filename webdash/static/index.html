@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ML DDoS Detection</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2313171c'/%3E%3Cpath d='M5 18h6l3-9 4 15 3-8h6' fill='none' stroke='%236ba6ff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
+  <script src="js/common.js" defer></script>
+  <script src="js/live.js" defer></script>
+  <script src="js/pcap.js" defer></script>
+  <script src="js/datasets.js" defer></script>
+  <script src="js/training.js" defer></script>
+  <script src="js/compare.js" defer></script>
+  <script src="js/reports.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="eyebrow">Flow-level DDoS detection for cloud networks</div>
+      <h1>ML-Based DDoS Detection</h1>
+      <p class="sub">10 machine-learning models score every network flow on 28 features — live capture, recorded traffic or a simulated attack.</p>
+    </div>
+    <div class="status" id="statusPill"><span class="dot"></span><span id="statusText">stopped</span></div>
+    <nav class="tabs" id="tabs">
+      <a href="#live" class="active">Live Detection</a>
+      <a href="#pcap">PCAP Analysis</a>
+      <a href="#datasets">Dataset Manager</a>
+      <a href="#training">Model Training</a>
+      <a href="#compare">Model Comparison</a>
+      <a href="#reports">Reports</a>
+    </nav>
+  </header>
+
+  <!-- ===================================================== LIVE DETECTION -->
+  <main class="page" id="page-live">
+    <section class="controls card">
+      <label class="ctl">
+        <span>Target environment</span>
+        <select id="envSelect"></select>
+      </label>
+      <label class="ctl">
+        <span>ML model</span>
+        <select id="modelSelect"></select>
+      </label>
+      <div class="ctl">
+        <span>Traffic source</span>
+        <div class="segment" id="sourceSeg">
+          <button data-source="synthetic" class="active">Synthetic</button>
+          <button data-source="live" id="srcLive">Live (TShark)</button>
+          <button data-source="pcap" id="srcPcap">PCAP replay</button>
+        </div>
+      </div>
+      <label class="ctl" id="ifaceCtl" hidden>
+        <span>Interface</span>
+        <input type="text" id="ifaceInput" value="en0" />
+      </label>
+      <label class="ctl" id="pcapCtl" hidden>
+        <span>Recorded file</span>
+        <select id="pcapSelect"></select>
+      </label>
+      <label class="ctl" id="speedCtl" hidden>
+        <span>Replay speed</span>
+        <select id="speedSelect">
+          <option value="1">1× (real time)</option>
+          <option value="5" selected>5×</option>
+          <option value="max">Max</option>
+        </select>
+      </label>
+      <label class="ctl" id="scenarioCtl">
+        <span>Attack scenario</span>
+        <select id="scenarioSelect"></select>
+      </label>
+      <div class="ctl btns">
+        <button id="runBtn" class="primary">▶ Start traffic</button>
+        <button id="attackBtn" class="attack-btn">⚡ Launch DDoS attack</button>
+        <button id="resetBtn" class="ghost">↺ Reset</button>
+      </div>
+    </section>
+
+    <section class="banner idle" id="banner" aria-live="polite">
+      <div class="banner-icon" id="bannerIcon">⏸</div>
+      <div class="banner-text">
+        <div class="banner-title" id="bannerTitle">Traffic stopped</div>
+        <div class="banner-detail" id="bannerDetail">Press <b>Start traffic</b> to begin monitoring.</div>
+      </div>
+      <div class="banner-chips" id="bannerChips"></div>
+    </section>
+    <p class="context" id="contextLine"></p>
+
+    <section class="kpis">
+      <div class="kpi"><div class="kpi-top"><span class="kpi-label">Flows this window</span></div><div class="kpi-value" id="kpiFlows">—</div><div class="kpi-delta" id="kpiFlowsSub">awaiting traffic</div></div>
+      <div class="kpi k-ddos"><div class="kpi-top"><span class="kpi-label">DDoS flows</span></div><div class="kpi-value danger" id="kpiDdos">—</div><div class="kpi-delta" id="kpiDdosSub"></div></div>
+      <div class="kpi k-susp"><div class="kpi-top"><span class="kpi-label">Suspicious</span></div><div class="kpi-value warn" id="kpiSusp">—</div><div class="kpi-delta" id="kpiSuspSub"></div></div>
+      <div class="kpi k-risk"><div class="kpi-top"><span class="kpi-label">Attacker IPs</span></div><div class="kpi-value violet" id="kpiAttackers">—</div><div class="kpi-delta" id="kpiAttackersSub">dry-run mitigation</div></div>
+      <div class="kpi k-truth"><div class="kpi-top"><span class="kpi-label">Injected flows detected</span></div><div class="kpi-value" id="kpiTruth">—</div><div class="kpi-delta" id="kpiTruthSub">no attack injected</div></div>
+    </section>
+
+    <section class="grid-3">
+      <div class="card">
+        <h2>Real-time traffic monitoring <span class="muted">(flows per window · red band = attack injected)</span></h2>
+        <div class="chart-wrap"><canvas id="timelineChart"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Normal vs malicious</h2>
+        <div class="composition">
+          <div class="gauge-box">
+            <div class="gauge" id="riskGauge"><span class="gauge-num" id="gaugeNum">0</span></div>
+            <div class="gauge-cap">Avg risk / 100</div>
+          </div>
+          <div class="donut-wrap"><canvas id="classDonut"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <h2>Protocol distribution <span class="muted">(network layer)</span></h2>
+        <div class="chart-wrap short"><canvas id="protoChart"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Service distribution <span class="muted" id="serviceSub">(application services)</span></h2>
+        <div class="chart-wrap short"><canvas id="serviceChart"></canvas></div>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <h2>Risk vs packet rate</h2>
+        <div class="chart-wrap"><canvas id="scatterChart"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Attacker IP identification <span class="muted">(sources of DDoS flows)</span></h2>
+        <div class="table-wrap tall">
+          <table id="attackersTable">
+            <thead><tr><th>Source IP</th><th>Flows</th><th>Max risk</th><th>Attack type</th><th>Action</th></tr></thead>
+            <tbody><tr class="empty"><td colspan="5">No attackers identified.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid-flows">
+      <div class="card">
+        <h2>ML model predictions <span class="muted">(current window · click a flow)</span></h2>
+        <div class="table-wrap tall">
+          <table id="flowsTable" class="clickable">
+            <thead><tr><th>Source</th><th>Destination</th><th>Service</th><th>Class</th><th>Risk</th><th>Attack type</th><th>Origin</th></tr></thead>
+            <tbody><tr class="empty"><td colspan="7">Press <b>Start traffic</b> to score flows.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Network feature extraction <span class="muted" id="featCount">(28 features)</span></h2>
+        <div id="featurePanel" class="feature-panel"><p class="muted">Select a flow to see the exact features the model received.</p></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Alerts &amp; dry-run mitigation history</h2>
+      <div class="table-wrap">
+        <table id="alertsTable">
+          <thead><tr><th>Time</th><th>Source IP</th><th>Attack type</th><th>Flows</th><th>Risk</th><th>Action</th><th>Mode</th></tr></thead>
+          <tbody><tr class="empty"><td colspan="7">No alerts yet — press <b>Launch DDoS attack</b>.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>ML model performance comparison <span class="muted" id="benchSub">(offline benchmark on the hold-out test set)</span></h2>
+      <div class="grid-2 inner">
+        <div class="table-wrap">
+          <table id="metricsTable">
+            <thead><tr><th>Model</th><th>F1</th><th>Recall</th><th>FPR</th><th>ROC-AUC</th><th>ms/flow</th></tr></thead>
+            <tbody><tr class="empty"><td colspan="6">Loading…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="chart-wrap"><canvas id="metricsChart"></canvas></div>
+      </div>
+      <p class="muted small">Full comparison with ROC / PR curves and confusion matrices: <a href="#compare">Model Comparison</a>.</p>
+    </section>
+  </main>
+
+  <!-- ===================================================== PCAP ANALYSIS -->
+  <main class="page" id="page-pcap" hidden>
+    <section class="card">
+      <h2>Upload recorded traffic <span class="muted" id="pcapLimit">(.pcap / .pcapng)</span></h2>
+      <form id="pcapForm" class="controls flat">
+        <label class="ctl grow">
+          <span>Capture file</span>
+          <input type="file" id="pcapFile" accept=".pcap,.pcapng,.cap" />
+        </label>
+        <label class="ctl">
+          <span>ML model</span>
+          <select id="pcapModel"></select>
+        </label>
+        <label class="ctl">
+          <span>Window</span>
+          <select id="pcapWindow"><option value="2">2 s</option><option value="5" selected>5 s</option><option value="10">10 s</option></select>
+        </label>
+        <div class="ctl btns"><button class="primary" type="submit" id="pcapUploadBtn">Upload &amp; analyse</button></div>
+      </form>
+      <div class="progress" id="pcapProgress" hidden>
+        <div class="bar"><span id="pcapBar"></span></div>
+        <div class="progress-text" id="pcapProgressText"></div>
+      </div>
+      <p class="muted small">Each file is checked (extension, capture header, packet count) and read with TShark on this server,
+        using the same flow and feature extraction as live capture. Recorded files carry no labels, so the results are
+        <b>model predictions</b> — no accuracy is claimed.</p>
+    </section>
+
+    <section class="card">
+      <h2>Recordings</h2>
+      <div class="table-wrap">
+        <table id="pcapJobsTable" class="clickable">
+          <thead><tr><th>File</th><th>Uploaded</th><th>Status</th><th>Packets</th><th>Flows</th><th>Flagged</th><th>Model</th></tr></thead>
+          <tbody><tr class="empty"><td colspan="7">No recordings yet.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div id="pcapResult" hidden>
+      <section class="banner idle" id="pcapBanner">
+        <div class="banner-icon" id="pcapBannerIcon">·</div>
+        <div class="banner-text">
+          <div class="banner-title" id="pcapBannerTitle"></div>
+          <div class="banner-detail" id="pcapBannerDetail"></div>
+        </div>
+        <div class="banner-actions">
+          <select id="pcapReplaySpeed"><option value="1">Replay 1×</option><option value="5" selected>Replay 5×</option><option value="max">Replay max</option></select>
+          <button id="pcapReplayBtn">▶ Replay in Live Detection</button>
+        </div>
+      </section>
+      <p class="context" id="pcapContext"></p>
+      <section class="kpis">
+        <div class="kpi"><div class="kpi-top"><span class="kpi-label">Packets</span></div><div class="kpi-value" id="pkPackets">—</div><div class="kpi-delta" id="pkPacketsSub"></div></div>
+        <div class="kpi"><div class="kpi-top"><span class="kpi-label">Flows scored</span></div><div class="kpi-value" id="pkFlows">—</div><div class="kpi-delta" id="pkFlowsSub"></div></div>
+        <div class="kpi k-ddos"><div class="kpi-top"><span class="kpi-label">DDoS flows</span></div><div class="kpi-value danger" id="pkDdos">—</div><div class="kpi-delta" id="pkDdosSub"></div></div>
+        <div class="kpi k-susp"><div class="kpi-top"><span class="kpi-label">Suspicious</span></div><div class="kpi-value warn" id="pkSusp">—</div><div class="kpi-delta"></div></div>
+        <div class="kpi k-risk"><div class="kpi-top"><span class="kpi-label">Flagged sources</span></div><div class="kpi-value violet" id="pkSources">—</div><div class="kpi-delta">source IPs of flagged flows</div></div>
+      </section>
+      <section class="grid-3">
+        <div class="card"><h2>Detections per window</h2><div class="chart-wrap"><canvas id="pcapTimeline"></canvas></div></div>
+        <div class="card"><h2>Protocol mix <span class="muted">(packets)</span></h2><div class="chart-wrap"><canvas id="pcapProto"></canvas></div></div>
+      </section>
+      <section class="grid-2">
+        <div class="card"><h2>Attack classification <span class="muted">(flagged flows)</span></h2><div class="chart-wrap short"><canvas id="pcapTypes"></canvas></div></div>
+        <div class="card"><h2>Services <span class="muted">(by port)</span></h2><div class="chart-wrap short"><canvas id="pcapServices"></canvas></div></div>
+      </section>
+      <section class="grid-2">
+        <div class="card">
+          <h2>Suspicious source IPs</h2>
+          <div class="table-wrap"><table id="pcapFlagged"><thead><tr><th>Source IP</th><th>Flagged flows</th><th>Max risk</th></tr></thead><tbody></tbody></table></div>
+        </div>
+        <div class="card">
+          <h2>Top talkers</h2>
+          <div class="table-wrap"><table id="pcapTalkers"><thead><tr><th>IP</th><th>Packets sent</th><th>Bytes sent</th><th>Packets received</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ===================================================== DATASET MANAGER -->
+  <main class="page" id="page-datasets" hidden>
+    <section class="card">
+      <h2>Datasets <span class="muted">(CSV files in data/raw/ — one dataset per file or folder)</span></h2>
+      <div class="table-wrap">
+        <table id="dsTable" class="clickable">
+          <thead><tr><th>Use</th><th>Dataset</th><th>Schema</th><th>Size</th><th>Rows</th><th>Classes</th><th>Features</th><th>Status</th><th></th></tr></thead>
+          <tbody><tr class="empty"><td colspan="9">Loading…</td></tr></tbody>
+        </table>
+      </div>
+      <form id="dsUploadForm" class="controls flat">
+        <label class="ctl grow"><span>Add a CSV dataset</span><input type="file" id="dsFile" accept=".csv" /></label>
+        <div class="ctl btns">
+          <button type="submit" id="dsUploadBtn">Upload</button>
+          <button type="button" id="dsRefreshBtn" class="ghost">↻ Refresh</button>
+        </div>
+      </form>
+      <p class="muted small" id="dsUploadNote">Large datasets (e.g. the CIC-IDS2017 day files): copy them into a folder under
+        <code>data/raw/</code> and press Refresh. Supported: CICFlowMeter exports (CIC-IDS2017, CSE-CIC-IDS2018, CIC-DDoS2019) and UNSW-NB15.</p>
+    </section>
+
+    <section class="card" id="dsDetail" hidden>
+      <h2 id="dsDetailTitle"></h2>
+      <div class="chips" id="dsChips"></div>
+      <div class="grid-2 inner">
+        <div>
+          <h3>Labels → common classes</h3>
+          <div class="table-wrap"><table id="dsLabels"><thead><tr><th>Original label</th><th>Rows</th><th>Class</th><th>Attack family</th></tr></thead><tbody></tbody></table></div>
+        </div>
+        <div>
+          <h3>Class balance</h3>
+          <div class="chart-wrap short"><canvas id="dsClassChart"></canvas></div>
+        </div>
+      </div>
+      <h3>Canonical feature availability <span class="muted small">(hover for notes)</span></h3>
+      <div class="avail-legend"><span class="av native">native</span><span class="av derived">derived</span><span class="av approximate">approximate</span><span class="av unavailable">unavailable</span></div>
+      <div class="avail-grid" id="dsAvail"></div>
+      <div class="grid-2 inner">
+        <div><h3>Data quality</h3><div id="dsQuality" class="kv"></div></div>
+        <div><h3>Columns</h3><div id="dsColumns" class="kv"></div></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Combine datasets <span class="muted">(mapped to the 28 canonical features first)</span></h2>
+      <div class="controls flat">
+        <div class="ctl grow"><span>Selected</span><div id="dsSelected" class="muted">Tick datasets in the table above.</div></div>
+        <label class="ctl"><span>Strategy</span>
+          <select id="dsStrategy">
+            <option value="intersection">Canonical intersection</option>
+            <option value="impute_indicators">Impute + missing indicators</option>
+          </select>
+        </label>
+        <div class="ctl btns"><button id="dsPlanBtn">Check compatibility</button></div>
+      </div>
+      <div id="dsPlan"></div>
+      <div class="controls flat" id="dsExportRow" hidden>
+        <label class="ctl"><span>Export name</span><input type="text" id="dsExportName" value="combined" /></label>
+        <label class="ctl"><span>Max rows per dataset</span><input type="text" id="dsExportRows" value="150000" /></label>
+        <div class="ctl btns"><button id="dsExportBtn" class="primary">Export processed dataset</button></div>
+      </div>
+      <div class="progress" id="dsExportProgress" hidden><div class="bar"><span id="dsExportBar"></span></div><div class="progress-text" id="dsExportText"></div></div>
+    </section>
+  </main>
+
+  <!-- ===================================================== MODEL TRAINING -->
+  <main class="page" id="page-training" hidden>
+    <section class="card">
+      <h2>Training data</h2>
+      <div id="trDatasets" class="checklist"></div>
+      <div class="controls flat">
+        <label class="ctl"><span>Combine strategy</span>
+          <select id="trStrategy"><option value="intersection">Canonical intersection</option><option value="impute_indicators">Impute + missing indicators</option></select></label>
+        <label class="ctl"><span>Target</span>
+          <select id="trTarget"><option value="ddos_vs_benign">DDoS vs benign</option><option value="attack_vs_benign">Any attack vs benign</option></select></label>
+        <label class="ctl"><span>Max rows per dataset</span><input type="text" id="trMaxRows" /></label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Methodology</h2>
+      <p class="muted small">An independent <b>hold-out test set</b> is always cut first and used once, for the final result.
+        <b>5-fold CV</b> runs only inside the training part, to choose each model's parameters, and is reported separately as validation.</p>
+      <div class="controls flat">
+        <label class="ctl"><span>Method</span>
+          <select id="trMethod"><option value="holdout">Hold-out only</option><option value="cv5">5-fold CV + hold-out</option></select></label>
+        <label class="ctl"><span>Train : test</span>
+          <select id="trTestSize"><option value="0.2">80 : 20</option><option value="0.25">75 : 25</option><option value="0.3">70 : 30</option></select></label>
+        <label class="ctl"><span>Split</span>
+          <select id="trSplit">
+            <option value="stratified">Stratified random</option>
+            <option value="grouped">Grouped by source IP</option>
+            <option value="time">Time-based (latest flows = test)</option>
+            <option value="cross_dataset">Cross-dataset</option>
+          </select></label>
+        <label class="ctl" id="trTestDatasetCtl" hidden><span>Test dataset</span><select id="trTestDataset"></select></label>
+        <label class="ctl toggle"><input type="checkbox" id="trEnforce" checked /> <span>Same settings, rows and folds for every model</span></label>
+      </div>
+      <p class="muted small" id="trSplitNote"></p>
+      <div class="table-wrap">
+        <table id="trModels">
+          <thead><tr><th>Train</th><th>Model</th><th>Method</th><th>Train : test</th><th>Split</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="controls flat">
+        <label class="ctl toggle"><input type="checkbox" id="trActivate" checked /> <span>Make the new versions active</span></label>
+        <div class="ctl btns">
+          <button id="trSaveBtn">Save configuration</button>
+          <button id="trRunBtn" class="primary">▶ Start training</button>
+        </div>
+      </div>
+      <div class="progress" id="trProgress" hidden><div class="bar"><span id="trBar"></span></div><div class="progress-text" id="trProgressText"></div></div>
+      <pre class="log" id="trLog" hidden></pre>
+      <div id="trResult"></div>
+    </section>
+
+    <section class="card">
+      <h2>Model registry <span class="muted">(every trained version; the active one is used everywhere)</span></h2>
+      <div class="table-wrap">
+        <table id="regTable"><thead><tr><th>Model</th><th>Active</th><th>Versions</th><th></th></tr></thead><tbody></tbody></table>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================================================== MODEL COMPARISON -->
+  <main class="page" id="page-compare" hidden>
+    <p class="context" id="cmpContext"></p>
+    <section class="card">
+      <h2>Benchmark of the active models <span class="muted">(final hold-out test · validation shown separately)</span></h2>
+      <div class="table-wrap tall">
+        <table id="cmpTable">
+          <thead><tr><th>Model</th><th>Ver.</th><th>Method</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1</th><th>FPR</th><th>FNR</th><th>ROC-AUC</th><th>PR-AUC</th><th>ms/flow</th><th>flows/s</th><th>CV F1 (mean ± std)</th></tr></thead>
+          <tbody><tr class="empty"><td colspan="14">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="grid-2">
+      <div class="card"><h2>Detection quality</h2><div class="chart-wrap rows"><canvas id="cmpQuality"></canvas></div></div>
+      <div class="card"><h2>Errors <span class="muted">(false-positive and false-negative rate)</span></h2><div class="chart-wrap rows"><canvas id="cmpErrors"></canvas></div></div>
+    </section>
+    <section class="card">
+      <h2>ROC and precision–recall curves <span class="muted">(dot = where each model actually operates)</span></h2>
+      <div class="curve-bar">
+        <div id="cmpPick" class="checklist inline"></div>
+        <div class="segment" id="cmpScale">
+          <button data-scale="log" class="active">Log scale</button>
+          <button data-scale="linear">Linear</button>
+        </div>
+      </div>
+      <div class="grid-2 inner">
+        <div><h3>ROC — attacks caught vs false alarms</h3><div class="chart-wrap"><canvas id="cmpRoc"></canvas></div></div>
+        <div><h3>Precision vs recall</h3><div class="chart-wrap"><canvas id="cmpPr"></canvas></div></div>
+      </div>
+      <div class="curve-legend" id="cmpCurveLegend"></div>
+      <p class="muted small" id="cmpCurveNote"></p>
+    </section>
+    <section class="grid-2">
+      <div class="card">
+        <h2>Confusion matrix <select id="cmpCmModel" class="inline-select"></select></h2>
+        <div id="cmpCm" class="cm"></div>
+      </div>
+      <div class="card"><h2>Speed <span class="muted">(ms per flow, log scale)</span></h2><div class="chart-wrap rows"><canvas id="cmpSpeed"></canvas></div></div>
+    </section>
+    <section class="card">
+      <h2>Recall by attack family <span class="muted">(share of each family's flows caught)</span></h2>
+      <div class="table-wrap"><table id="cmpFamilies" class="heat"><thead></thead><tbody></tbody></table></div>
+    </section>
+    <section class="grid-2">
+      <div class="card">
+        <h2>Attack-type classifier <span class="muted" id="cmpAtSub"></span></h2>
+        <div class="table-wrap"><table id="cmpAttackType"><thead><tr><th>Attack family</th><th>Recall</th><th>Test flows</th></tr></thead><tbody></tbody></table></div>
+      </div>
+      <div class="card">
+        <h2>v1-legacy models <span class="muted">(from the presentation; different test set)</span></h2>
+        <div class="table-wrap"><table id="cmpLegacy"><thead><tr><th>Model</th><th>F1</th><th>Recall</th><th>FPR</th><th>Active</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================================================== REPORTS -->
+  <main class="page" id="page-reports" hidden>
+    <section class="dl-cards">
+      <a class="dl-card" href="/api/reports/summary.html" target="_blank" rel="noopener"><b>Printable summary</b><span>Benchmark, session and limitations — print to PDF</span></a>
+      <a class="dl-card" href="/api/reports/benchmark.csv"><b>Benchmark (CSV)</b><span>All metrics of the active models</span></a>
+      <a class="dl-card" href="/api/reports/benchmark.json"><b>Benchmark (JSON)</b><span>Metrics, curves, CV folds, confusion matrices</span></a>
+      <a class="dl-card" href="/api/reports/session.json"><b>Live session (JSON)</b><span>Timeline, alerts and totals of this session</span></a>
+      <a class="dl-card" href="/api/reports/mitigation.jsonl"><b>Mitigation audit log</b><span>Every dry-run action ever logged (JSON lines)</span></a>
+    </section>
+    <section class="card">
+      <h2>Training runs <span class="muted">(every run is kept)</span></h2>
+      <div class="table-wrap"><table id="rpRuns"><thead><tr><th>Run</th><th>Created</th><th>Datasets</th><th>Flows</th><th>Models</th><th>Methods</th><th>Activated</th><th></th></tr></thead><tbody></tbody></table></div>
+    </section>
+    <section class="card">
+      <h2>Dataset exports</h2>
+      <div id="rpExports" class="muted">None yet — use Dataset Manager → Export.</div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span id="footNote">Isolated lab simulation — no real banking, healthcare or defence network is involved.</span>
+    · <b>dry-run mitigation</b> (logged, never enforced) · RVCE CSE · Cloud Computing EL
+  </footer>
+</body>
+</html>
