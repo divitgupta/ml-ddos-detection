@@ -137,7 +137,8 @@ class Predictor:
         if out.empty:
             for c in ("probability", "risk_score", "classification", "recommended_action", "confidence", "attack_type"):
                 out[c] = pd.Series(dtype=object)
-            return Prediction(out, {"model": lm.name, "version": lm.version, "n_features": len(lm.features)})
+            return Prediction(out, {"model": lm.name, "version": lm.version, "n_features": len(lm.features),
+                                    "label": LABELS.get(lm.name, lm.name)})
         X, report = self.features_for(out, lm, strict)
         probs = np.clip(ev.scores_of(lm.pipeline, X), 0.0, 1.0)
         assessed = [assess(float(p), self.risk) for p in probs]

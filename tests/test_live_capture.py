@@ -149,6 +149,7 @@ def test_dashboard_reuses_one_capture_and_treats_a_quiet_second_as_normal(monkey
     r2 = c.post("/api/step", json=body).get_json()           # a quiet second
     assert "error" not in r2, r2
     assert r2["summary"]["total"] == 0 and r2["window"]["captured_packets"] == 0
+    assert r2["model"]["label"] == "XGBoost"                     # the model pill still names the model
     assert len(FakeLiveCapture.started) == 1                  # TShark started once, not per window
 
     c.post("/api/step", json={**body, "source": "synthetic"})  # leaving Live stops the capture

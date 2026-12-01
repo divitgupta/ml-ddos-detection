@@ -18,6 +18,7 @@ Run:   python webdash/app.py      (http://localhost:8501; in a Codespace it star
 from __future__ import annotations
 
 import json
+import os
 import sys
 import threading
 import time
@@ -427,9 +428,8 @@ app.register_blueprint(pages)
 
 
 if __name__ == "__main__":
-    # HTTP/1.1 keeps browser connections open between requests. Without it every
-    # request opens a new connection, which costs several round trips through an
-    # SSH tunnel or to a distant cloud region (~1 s each from India to Sydney).
+    # HTTP/1.1 keeps browser connections open between requests, so the once-a-second
+    # refresh doesn't pay for a new connection through the Codespaces port forwarder.
     from werkzeug.serving import WSGIRequestHandler
     WSGIRequestHandler.protocol_version = "HTTP/1.1"
-    app.run(host="0.0.0.0", port=8501, threaded=True)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 8501)), threaded=True)
