@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 352" font-family="Arial, Helvetica, sans-serif">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333"/>
+    </marker>
+    <style>
+      rect.b { stroke-width: 1.2; }
+      .t  { font-size: 12px; fill: #1a1a1a; text-anchor: middle; }
+      .tb { font-size: 12px; fill: #1a1a1a; text-anchor: middle; font-weight: 700; }
+      .lbl { font-size: 11.5px; font-weight: 700; }
+      .ar { stroke: #333; stroke-width: 1.3; fill: none; marker-end: url(#ah); }
+      .in  { fill: #fbe5d6; stroke: #d98c5f; }
+      .pr  { fill: #fff2cc; stroke: #c9a23a; }
+      .ml  { fill: #e4e1f5; stroke: #8a7fcf; }
+      .out { fill: #e2f0d9; stroke: #78ad5b; }
+      .aws { fill: #fdf1e3; stroke: #e8890c; }
+    </style>
+  </defs>
+
+  <rect class="b in" x="2" y="46" width="64" height="52" rx="5"/>
+  <text class="tb" x="34" y="66">Clients</text><text class="t" x="34" y="82">test traffic</text>
+
+  <rect x="74" y="4" width="524" height="258" rx="8" fill="#fffaf4" stroke="#e8890c" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text class="lbl" x="82" y="19" fill="#b35f00">AWS Cloud · Terraform</text>
+  <rect x="84" y="25" width="428" height="229" rx="6" fill="#fff" stroke="#1f5fbf" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <text class="lbl" x="92" y="39" fill="#1f5fbf">VPC + security group → EC2 (t2.micro)</text>
+
+  <!-- row 1 -->
+  <rect class="b in"  x="94"  y="48" width="74" height="46" rx="5"/><text class="tb" x="131" y="67">Web app</text><text class="t" x="131" y="83">:8000</text>
+  <rect class="b pr"  x="178" y="48" width="74" height="46" rx="5"/><text class="tb" x="215" y="67">TShark</text><text class="t" x="215" y="83">capture</text>
+  <rect class="b pr"  x="262" y="48" width="74" height="46" rx="5"/><text class="tb" x="299" y="67">28-feature</text><text class="t" x="299" y="83">flows</text>
+  <rect class="b ml"  x="346" y="48" width="74" height="46" rx="5"/><text class="tb" x="383" y="67">ML model</text><text class="t" x="383" y="83">(active)</text>
+  <rect class="b out" x="430" y="48" width="74" height="46" rx="5"/><text class="tb" x="467" y="67">Risk &amp;</text><text class="t" x="467" y="83">alerts</text>
+  <line class="ar" x1="66" y1="72" x2="92" y2="72"/>
+  <line class="ar" x1="168" y1="71" x2="176" y2="71"/>
+  <line class="ar" x1="252" y1="71" x2="260" y2="71"/>
+  <line class="ar" x1="336" y1="71" x2="344" y2="71"/>
+  <line class="ar" x1="420" y1="71" x2="428" y2="71"/>
+
+  <!-- row 2 -->
+  <rect class="b in"  x="262" y="118" width="74" height="46" rx="5"/><text class="tb" x="299" y="137">PCAP /</text><text class="t" x="299" y="153">synthetic</text>
+  <rect class="b ml"  x="346" y="118" width="74" height="46" rx="5"/><text class="tb" x="383" y="137">Model</text><text class="t" x="383" y="153">registry</text>
+  <rect class="b out" x="430" y="118" width="74" height="46" rx="5"/><text class="tb" x="467" y="137">Dashboard</text><text class="t" x="467" y="153">:8501</text>
+  <line class="ar" x1="299" y1="118" x2="299" y2="96"/>
+  <line class="ar" x1="383" y1="118" x2="383" y2="96"/>
+  <line class="ar" x1="467" y1="94" x2="467" y2="116"/>
+
+  <!-- row 3 -->
+  <rect x="94" y="190" width="242" height="54" rx="5" fill="#f2f2f2" stroke="#9a9a9a" stroke-width="1"/>
+  <text class="tb" x="215" y="208">6 dashboard pages</text>
+  <text class="t" x="215" y="223">Live · PCAP · Datasets</text>
+  <text class="t" x="215" y="238">Training · Comparison · Reports</text>
+  <rect class="b out" x="430" y="190" width="74" height="54" rx="5"/><text class="tb" x="467" y="211">Mitigation</text><text class="t" x="467" y="227">(dry-run,</text><text class="t" x="467" y="241">logged)</text>
+  <line class="ar" x1="467" y1="164" x2="467" y2="188"/>
+
+  <!-- AWS services -->
+  <rect class="b aws" x="522" y="30" width="72" height="62" rx="5"/><text class="tb" x="558" y="49">Cloud-</text><text class="tb" x="558" y="64">Watch</text><text class="t" x="558" y="80">alarm, logs</text>
+  <rect class="b aws" x="522" y="108" width="72" height="46" rx="5"/><text class="tb" x="558" y="127">Amazon S3</text><text class="t" x="558" y="143">artifacts</text>
+  <rect class="b aws" x="522" y="170" width="72" height="46" rx="5"/><text class="tb" x="558" y="189">IAM role</text><text class="t" x="558" y="205">least priv.</text>
+  <line class="ar" x1="504" y1="66" x2="520" y2="60"/>
+  <line class="ar" x1="504" y1="212" x2="520" y2="86"/>
+
+  <!-- offline training -->
+  <rect x="84" y="272" width="428" height="76" rx="6" fill="#fbfbfb" stroke="#777" stroke-width="1.1" stroke-dasharray="5 3"/>
+  <text class="lbl" x="92" y="286" fill="#444">Offline training</text>
+  <rect class="b in" x="94"  y="292" width="74" height="48" rx="5"/><text class="tb" x="131" y="311">Datasets</text><text class="t" x="131" y="327">CIC-DDoS19</text>
+  <rect class="b pr" x="178" y="292" width="74" height="48" rx="5"/><text class="tb" x="215" y="311">28-feature</text><text class="t" x="215" y="327">mapping</text>
+  <rect class="b pr" x="262" y="292" width="74" height="48" rx="5"/><text class="tb" x="299" y="311">Hold-out</text><text class="t" x="299" y="327">+ 5-fold CV</text>
+  <rect class="b ml" x="346" y="292" width="74" height="48" rx="5"/><text class="tb" x="383" y="311">10 models</text><text class="t" x="383" y="327">+ ensemble</text>
+  <line class="ar" x1="168" y1="316" x2="176" y2="316"/>
+  <line class="ar" x1="252" y1="316" x2="260" y2="316"/>
+  <line class="ar" x1="336" y1="316" x2="344" y2="316"/>
+  <line class="ar" x1="383" y1="292" x2="383" y2="166"/>
+</svg>

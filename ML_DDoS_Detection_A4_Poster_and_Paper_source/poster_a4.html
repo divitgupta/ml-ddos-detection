@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ML-Based DDoS Detection — A4 Poster</title>
+<style>
+  @page { size: 210mm 297mm; margin: 0; }
+  :root { --frame: #4472c4; --navy: #002060; --brown: #843c0c; --gold: #ffc000; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 210mm; height: 297mm; overflow: hidden; }
+  body {
+    background: var(--frame); color: #111;
+    font-family: Calibri, Carlito, Arial, Helvetica, sans-serif; font-size: 8.15pt; line-height: 1.27;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    padding: 2.4mm; display: flex; flex-direction: column; gap: 1.8mm;
+  }
+  header { position: relative; background: #fff; border: 0.35mm solid #1c2f66; height: 27mm;
+           display: flex; align-items: center; padding: 0 3mm 0 2mm; }
+  header .logo { width: 22mm; height: 22mm; object-fit: contain; flex: none; }
+  header .centre { flex: 1; text-align: center; padding: 0 24mm 0 1mm; }
+  header p { margin: 0; text-align: center; }
+  .college { font-family: "Trebuchet MS", sans-serif; font-weight: 700; color: var(--navy); font-size: 14pt; line-height: 1.15; }
+  .title { font-family: "Trebuchet MS", sans-serif; font-weight: 700; color: var(--brown); font-size: 15pt; line-height: 1.2; margin: 0.6mm 0 0.6mm !important; }
+  .names, .usn { font-family: "Times New Roman", Times, serif; color: var(--navy); font-size: 10.6pt; line-height: 1.15; }
+  .motto { position: absolute; top: 1.6mm; right: 3mm; font-family: Georgia, serif; font-style: italic; color: #4b3a8c; font-size: 9pt; }
+  .cluster { position: absolute; bottom: 1.8mm; right: 4mm; font-family: "Trebuchet MS", sans-serif; font-weight: 700; color: var(--brown); font-size: 11pt; }
+  .course { position: absolute; bottom: 1.9mm; left: 26mm; font-size: 6.8pt; color: #444; }
+
+  main { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 1.8mm; min-height: 0; }
+  .col { background: #fff; border: 0.3mm solid #1f2a44; border-radius: 3mm; padding: 2.2mm 2.4mm;
+         display: flex; flex-direction: column; justify-content: space-between; gap: 1.2mm; min-height: 0; }
+  .sec { display: flex; flex-direction: column; gap: 1mm; }
+  h2 { margin: 0; background: var(--gold); border: 0.25mm solid #000; text-align: center;
+       font-family: "Comic Sans MS", cursive; font-weight: 700; color: var(--navy); font-size: 10pt; line-height: 1.3; padding: 0.1mm 0; }
+  p { margin: 0; }
+  ul, ol { margin: 0; padding-left: 4mm; }
+  li { margin: 0 0 0.45mm; }
+  ul.arrow { list-style: none; padding-left: 4mm; }
+  ul.arrow > li { position: relative; }
+  ul.arrow > li::before { content: "➢"; position: absolute; left: -3.8mm; }
+  .fig { width: 100%; display: block; }
+  .shot { border-radius: 1mm; border: 0.2mm solid #2b2f36; }
+  .cap { font-size: 6.8pt; color: #444; text-align: center; font-style: italic; margin-top: 0.4mm; line-height: 1.2; }
+
+  .phases { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2.2mm; font-family: Arial, sans-serif; font-size: 6.3pt; line-height: 1.2; }
+  .ph { border: 0.2mm solid; border-radius: 1mm; padding: 0.9mm 0.6mm; text-align: center; position: relative; }
+  .ph b { display: block; font-size: 6.9pt; margin-bottom: 0.3mm; }
+  .ph:not(:last-child)::after { content: "➜"; position: absolute; right: -1.1mm; top: 50%; transform: translate(50%, -50%); font-size: 6.4pt; color: #333; }
+  .p1 { background: #fbe5d6; border-color: #d98c5f; } .p1 b { color: #843c0c; }
+  .p2 { background: #fff2cc; border-color: #c9a23a; } .p2 b { color: #7f6000; }
+  .p3 { background: #e4e1f5; border-color: #8a7fcf; } .p3 b { color: #3c2f8c; }
+  .p4 { background: #e2f0d9; border-color: #78ad5b; } .p4 b { color: #2e6b19; }
+  .p5 { background: #edf5d6; border-color: #a9c66b; } .p5 b { color: #4f6b12; }
+
+  table.res { width: 100%; border-collapse: collapse; font-size: 7.3pt; line-height: 1.15; }
+  table.res th, table.res td { border: 0.2mm solid #9aa5b8; padding: 0.45mm 1mm; text-align: right; }
+  table.res th { background: #1f3864; color: #fff; text-align: center; }
+  table.res td:first-child, table.res th:first-child { text-align: left; }
+  table.res tr:nth-child(even) td { background: #eef2f9; }
+  table.res tr.best td { background: #e2f0d9; font-weight: 700; }
+  table.res tr.base td { background: #fbe5d6; font-style: italic; }
+  .pair { display: grid; grid-template-columns: 0.85fr 1.15fr; gap: 2mm; align-items: center; }
+  .pair2 { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; align-items: center; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2mm; }
+  .kpi { border: 0.2mm solid #9aa5b8; border-radius: 1mm; text-align: center; padding: 0.8mm 0.4mm; background: #f7f9fc; }
+  .kpi b { display: block; font-size: 11pt; color: #1f3864; line-height: 1.1; }
+  .kpi span { font-size: 6.4pt; color: #333; line-height: 1.15; display: block; }
+  .kpi.bad b { color: #c0392b; }
+  .refs { font-family: "Times New Roman", serif; font-size: 6.3pt; line-height: 1.2; color: #222; margin: 0; padding-left: 3.4mm; }
+</style>
+</head>
+<body>
+<header>
+  <img class="logo" src="fig/rvce_logo.png" alt="RV Institutions logo">
+  <div class="centre">
+    <p class="college">RV College of Engineering, Bengaluru – 560059.</p>
+    <p class="title">ML-Based DDoS Detection in Cloud Networks</p>
+    <p class="names">Divit Gupta | Garvit Goyal | Dhanush S C</p>
+    <p class="usn">1RV24CS080 | 1RV24CS089 | 1RV24CS074</p>
+  </div>
+  <div class="motto">Go, change the world</div>
+  <div class="cluster">Cluster:CS</div>
+</header>
+
+<main>
+  <!-- ================= LEFT ================= -->
+  <section class="col">
+    <div class="sec">
+      <h2>Problem Statement</h2>
+      <ul class="arrow">
+        <li>Cloud services are prime targets of <b>Distributed Denial-of-Service (DDoS)</b> attacks, which flood bandwidth and servers until genuine users are locked out.</li>
+        <li>Conventional detection uses <b>fixed thresholds</b> (“alert if packets/s &gt; X”). They raise false alarms on legitimate spikes and miss floods below the limit: on CIC-DDoS2019 they flagged <b>14.6 %</b> of normal flows yet caught only <b>41 %</b> of attacks.</li>
+        <li>Needed: a <b>flow-level ML detector</b> that reads many features together and runs in <b>real time on the cloud</b> with alerts and controlled mitigation.</li>
+      </ul>
+    </div>
+
+    <div class="sec">
+      <h2>Objectives</h2>
+      <ol>
+        <li>Represent live, recorded and simulated traffic as one <b>28-feature flow schema</b> for training and detection.</li>
+        <li>Train and compare <b>10 ML models + an ensemble</b> against a threshold baseline with leakage-free evaluation.</li>
+        <li>Detect DDoS flows in <b>real time</b> with risk scores, attacker IPs and dry-run mitigation.</li>
+        <li>Build an interactive <b>dashboard</b> for detection, PCAP analysis, training and model comparison.</li>
+        <li>Deploy on <b>AWS</b> (EC2, VPC, IAM, S3, CloudWatch) using <b>Terraform</b>.</li>
+      </ol>
+    </div>
+
+    <div class="sec">
+      <h2>Proposed Methodology</h2>
+      <div class="phases">
+        <div class="ph p1"><b>1 · Capture</b>TShark live, PCAP files, simulated profiles</div>
+        <div class="ph p2"><b>2 · Features</b>Bidirectional flows, 28 features</div>
+        <div class="ph p3"><b>3 · Train</b>Hold-out first, 5-fold CV for tuning</div>
+        <div class="ph p4"><b>4 · Detect</b>Probability → risk → class</div>
+        <div class="ph p5"><b>5 · Respond</b>Alerts, dry-run mitigation, CloudWatch</div>
+      </div>
+      <ul>
+        <li><b>Data:</b> CIC-DDoS2019, 70,000 flows → <b>63,789</b> after removing duplicates (77.6 % attack, 12 attack families).</li>
+        <li><b>Features:</b> flow (7), packet size (5), TCP flags (5), UDP (2), timing (4), rates (2), protocol (3).</li>
+        <li><b>Evaluation:</b> a 20 % <b>hold-out test set (12,758 flows)</b> is split off first; 5-fold CV on the rest only tunes hyper-parameters.</li>
+        <li><b>Decision:</b> p ≥ 0.8 → DDoS, 0.5–0.8 → suspicious; red alert at ≥ 3 DDoS flows and ≥ 5 % of a window.</li>
+      </ul>
+    </div>
+
+    <div class="sec">
+      <h2>Architecture</h2>
+      <img class="fig" src="fig/arch_a4.svg" alt="System architecture">
+      <div class="cap">Online detection on AWS EC2 and the offline training pipeline.</div>
+    </div>
+
+    <div class="sec">
+      <h2>Implementation</h2>
+      <ul class="arrow">
+        <li><b>Features:</b> TShark (IPv4/IPv6) packets → bidirectional flows; dataset adapters map CICFlowMeter and UNSW-NB15 to the same 28 features.</li>
+        <li><b>Models:</b> scikit-learn pipelines for XGBoost, RF, LightGBM, CatBoost, DT, SVM, KNN, LR, NB and Isolation Forest (benign-only) + soft-vote ensemble, in a <b>versioned registry</b>.</li>
+        <li><b>Dashboard:</b> Flask API + Chart.js, six pages: live detection, PCAP analysis, dataset manager, training, comparison, reports.</li>
+        <li><b>Cloud:</b> Terraform provisions VPC, security group, EC2, IAM, S3 and CloudWatch; <b>129 automated tests</b>.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ================= RIGHT ================= -->
+  <section class="col">
+    <div class="sec">
+      <h2>Results</h2>
+      <div class="kpis">
+        <div class="kpi"><b>0.9993</b><span>F1, ensemble<br>(hold-out test)</span></div>
+        <div class="kpi"><b>0.07 %</b><span>false alarms,<br>ensemble</span></div>
+        <div class="kpi bad"><b>14.6 %</b><span>false alarms,<br>threshold rules</span></div>
+        <div class="kpi"><b>&lt; 0.02 ms</b><span>scoring time<br>per flow</span></div>
+      </div>
+      <table class="res">
+        <thead><tr><th>Model (hold-out, 12,758 flows)</th><th>Recall</th><th>FPR</th><th>F1</th><th>CV F1 (5-fold)</th></tr></thead>
+        <tbody>
+          <tr class="best"><td>Ensemble (XGB + RF + LGBM)</td><td>0.9989</td><td>0.07 %</td><td>0.9993</td><td>0.9985 ± 0.0003</td></tr>
+          <tr><td>LightGBM</td><td>0.9991</td><td>0.25 %</td><td>0.9992</td><td>0.9983 ± 0.0003</td></tr>
+          <tr><td>Random Forest</td><td>0.9983</td><td>0.04 %</td><td>0.9991</td><td>0.9984 ± 0.0002</td></tr>
+          <tr><td>XGBoost</td><td>0.9985</td><td>0.14 %</td><td>0.9990</td><td>0.9984 ± 0.0003</td></tr>
+          <tr><td>SVM (RBF)</td><td>0.9955</td><td>0.32 %</td><td>0.9973</td><td>0.9974 ± 0.0002</td></tr>
+          <tr><td>Isolation Forest (no labels)</td><td>0.9537</td><td>5.29 %</td><td>0.9687</td><td>0.9661 ± 0.0027</td></tr>
+          <tr><td>Naive Bayes</td><td>0.8513</td><td>1.33 %</td><td>0.9178</td><td>0.9217 ± 0.0040</td></tr>
+          <tr class="base"><td>Threshold rules (baseline)</td><td>0.4092</td><td>14.57 %</td><td>0.5639</td><td>—</td></tr>
+        </tbody>
+      </table>
+      <img class="fig" src="fig/poster_roc_pr.png" alt="ROC and precision-recall curves">
+      <div class="cap">ROC (log scale) and precision–recall curves on the hold-out set; dots = operating points.</div>
+      <div class="pair">
+        <div><img class="fig" src="fig/poster_family.png" alt="Recall by attack family"><div class="cap">Attack flows detected per family.</div></div>
+        <div><img class="fig shot" src="fig/live_attack_crop.png" alt="Live Detection dashboard during an attack"><div class="cap">Live dashboard during a simulated SYN flood: 99 of 100 injected flows classified DDoS, red alert raised, 20 attacker IPs logged (dry-run).</div></div>
+      </div>
+      <div class="pair2">
+        <div><img class="fig" src="fig/poster_ramp.png" alt="Live attack ramp"><div class="cap">Attack button on (windows 4–7): injected vs detected flows.</div></div>
+        <div>
+          <table class="res">
+            <thead><tr><th>Unseen attack</th><th>ICMP flood</th><th>HTTP flood</th></tr></thead>
+            <tbody>
+              <tr><td>Logistic Regr.</td><td>95 %</td><td>0 %</td></tr>
+              <tr><td>XGBoost</td><td>60 %</td><td>0 %</td></tr>
+              <tr><td>Random Forest</td><td>0 %</td><td>0 %</td></tr>
+              <tr class="best"><td>Isolation Forest*</td><td>91 %</td><td>84 %</td></tr>
+            </tbody>
+          </table>
+          <div class="cap">Share of injected flows flagged for attacks absent from training (*flagged as suspicious or DDoS).</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2>Key Outcomes</h2>
+      <ul class="arrow">
+        <li>The best models (ensemble, Random Forest, XGBoost) reach <b>F1 ≈ 0.999</b> with <b>≤ 0.14 % false alarms</b>, versus F1 0.56 and 14.6 % for fixed thresholds.</li>
+        <li>Floods the thresholds miss, <b>SYN (15 %), UDP (5 %) and TFTP (0.3 %)</b>, are caught at <b>≥ 99 %</b>.</li>
+        <li>An <b>unseen HTTP flood</b> evades the supervised models, but Isolation Forest flags 84 % as suspicious, so a <b>hybrid</b> design is recommended.</li>
+        <li>A reproducible <b>cloud platform</b>: live/PCAP/synthetic input, six-page dashboard, Terraform on AWS.</li>
+      </ul>
+      <ol class="refs">
+        <li>I. Sharafaldin <i>et al.</i>, “Developing realistic DDoS attack dataset and taxonomy,” <i>Proc. IEEE ICCST</i>, 2019.</li>
+        <li>T. Chen and C. Guestrin, “XGBoost: A scalable tree boosting system,” <i>Proc. ACM SIGKDD</i>, 2016.</li>
+        <li>F. T. Liu, K. M. Ting and Z.-H. Zhou, “Isolation forest,” <i>Proc. IEEE ICDM</i>, 2008.</li>
+      </ol>
+    </div>
+  </section>
+</main>
+</body>
+</html>
