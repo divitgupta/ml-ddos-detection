@@ -44,7 +44,9 @@ def test_catalogue_endpoints(client):
     assert [e["id"] for e in envs["environments"]] == ["banking", "healthcare", "military"]
     assert envs["holdout"] is True
     m = c.get("/api/models").get_json()
-    assert m["default"] == "XGBoost" and "XGBoost@v1-legacy" in [x["id"] for x in m["models"]]
+    ids = [x["id"] for x in m["models"]]
+    assert m["default"] == "XGBoost" and "ThresholdBaseline" in ids
+    assert not any(i.endswith("@v1-legacy") for i in ids)        # the old v1 ML models are not offered
     bench = c.get("/api/metrics").get_json()
     assert "ThresholdBaseline" in bench["models"] and bench["test_rows"] > 0
 

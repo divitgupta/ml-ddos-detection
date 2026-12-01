@@ -2,7 +2,7 @@
 
 A thin wrapper over predictor.Predictor (the model registry), kept so existing
 callers work unchanged. Model names are registry ids: "XGBoost" (active version) or
-"XGBoost@v1-legacy".
+"XGBoost@v2".
 """
 
 from __future__ import annotations

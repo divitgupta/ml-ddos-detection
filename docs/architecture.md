@@ -144,7 +144,7 @@ ml-ddos-detection/
 │   ├── model_trainer.py            10 models + ensemble + attack-type model, hold-out / CV
 │   ├── model_evaluator.py          11 metrics, ROC/PR curves, latency, throughput
 │   ├── estimators.py               Isolation Forest wrapper, soft-vote ensemble, threshold rules
-│   ├── model_registry.py           versioned models (v1-legacy, v2, …) + active version
+│   ├── model_registry.py           versioned models (v2, v3, …) + active version
 │   ├── predictor.py                inference: schema check → pipeline → risk → attack type
 │   ├── traffic_profiles.py         Banking / Healthcare / Military streams and attack scenarios
 │   ├── risk.py · mitigation.py     probability → class + action; dry-run, logged mitigation

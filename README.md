@@ -78,7 +78,7 @@ The earlier AWS EC2 deployment (Terraform, CloudWatch) is kept on the
 | [docs/dashboard.md](docs/dashboard.md) | The six pages, banner rules, traffic sources, industry profiles, attack scenarios |
 | [docs/training.md](docs/training.md) | The models, training methodology (hold-out first, CV for selection only), model registry, datasets |
 | [docs/features.md](docs/features.md) | The 28 features, protocol encoding, per-dataset availability |
-| [docs/results.md](docs/results.md) | Every metric, CV scores, per-family recall, unseen-attack results, the v1 deck numbers |
+| [docs/results.md](docs/results.md) | Every metric, CV scores, per-family recall, unseen-attack results, the historical v1 numbers |
 | [docs/architecture.md](docs/architecture.md) | Components, data flow, leakage rules, Codespaces hosting, repository layout |
 | [docs/runbook.md](docs/runbook.md) | Setting up the Codespace, the demo script and viva talking points |
 | [docs/labels.md](docs/labels.md) | How dataset labels map to BENIGN / DDoS / DoS / Other Attack |

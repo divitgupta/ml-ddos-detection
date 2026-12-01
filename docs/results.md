@@ -4,9 +4,11 @@ Two sets of results live in the model registry:
 
 - **v2** (active): the 10 models plus the ensemble, on the 28-feature canonical
   schema, produced by `python -m ddos.model_trainer` (`make train-all`).
-- **v1-legacy**: the original Random Forest / XGBoost / Isolation Forest on the
-  14-feature schema. These are the numbers in the presentation deck, kept so they
-  can be reproduced (`make train && make evaluate`). See the end of this file.
+- **v1** (historical): the original Random Forest / XGBoost / Isolation Forest on
+  the 14-feature schema, the numbers in the first presentation deck. Only the v1
+  Threshold baseline is still in the registry; the v1 ML models are no longer
+  offered (`make train && make evaluate` reproduces the numbers). See the end of
+  this file.
 
 All numbers are measured, not assumed. Re-running shifts them slightly with
 the seed. `make benchmark` prints the current table.
@@ -165,7 +167,7 @@ the banner went amber, not red.
 
 ---
 
-## v1-legacy results (the presentation deck)
+## v1 results (historical, the first presentation deck)
 
 Produced by `python -m ddos.evaluate` on the 14-feature schema (9 features kept
 after feature selection), with a train / validation / test split of

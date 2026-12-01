@@ -53,8 +53,9 @@ make evaluate      # legacy v1 metrics -> artifacts/metrics.json
 
 `artifacts/models/<model>/<version>/` holds `pipeline.joblib`, `schema.json`,
 `config.json` and `metrics.json`, with one active version per model in
-`registry.json`. The original models from the presentation deck are kept as
-`v1-legacy`, and the dashboard lists them as `<model>@v1-legacy`.
+`registry.json`. From the first (14-feature) pipeline only the rule-based
+Threshold baseline is kept, as version `v1-legacy`; the v1 Random Forest,
+XGBoost and Isolation Forest are not registered.
 
 ## Datasets
 

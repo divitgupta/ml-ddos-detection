@@ -8,8 +8,9 @@ Layout:
       config.json         dataset(s), methodology, split, parameters, seed
       metrics.json        validation (CV) and final hold-out metrics
 
-The models trained before the 28-feature schema are imported as "v1-legacy",
-so the results shown in the presentation stay reproducible.
+The fixed-threshold baseline from the first (14-feature) pipeline is imported
+as "ThresholdBaseline" version "v1-legacy", so the rules can be compared live
+with the ML models.
 """
 
 from __future__ import annotations
@@ -166,7 +167,11 @@ class ModelRegistry:
 
     # ---- legacy import -----------------------------------------------------------
     def import_legacy(self, artifacts_dir: Path) -> list[str]:
-        """Register the pre-v2 joblibs (artifacts/*.joblib) as v1-legacy, once."""
+        """Register the v1 threshold baseline (artifacts/threshold_baseline.joblib) as v1-legacy, once.
+
+        The v1 Random Forest / XGBoost / Isolation Forest are not imported: the
+        28-feature versions of those models replace them.
+        """
         art = Path(artifacts_dir)
         meta_path = art / "metadata.json"
         if not meta_path.exists() or not (art / "scaler.joblib").exists():
@@ -179,9 +184,7 @@ class ModelRegistry:
             legacy_metrics = json.loads((art / "metrics.json").read_text()).get("models", {})
         scaler = joblib.load(art / "scaler.joblib")
         imported = []
-        files = {"RandomForest": "random_forest.joblib", "XGBoost": "xgboost.joblib",
-                 "IsolationForest": "isolation_forest.joblib",
-                 "ThresholdBaseline": "threshold_baseline.joblib"}
+        files = {"ThresholdBaseline": "threshold_baseline.joblib"}
         for name, fname in files.items():
             if not (art / fname).exists():
                 continue

@@ -122,7 +122,6 @@ function renderComparison() {
   renderConfusion();
   renderFamilies(rows);
   renderAttackType();
-  renderLegacy();
 }
 
 const pctTick = (v) => {
@@ -242,10 +241,3 @@ function renderAttackType() {
     `<tr><td>${esc(f)}</td><td>${v.recall == null ? "—" : pct(v.recall)}</td><td>${v.n.toLocaleString()}</td></tr>`).join("");
 }
 
-function renderLegacy() {
-  const tb = $("cmpLegacy").querySelector("tbody");
-  const rows = Object.entries(K.b.legacy || {});
-  if (!rows.length) { tb.innerHTML = `<tr class="empty"><td colspan="5">None.</td></tr>`; return; }
-  tb.innerHTML = rows.map(([n, m]) => `<tr><td>${esc(modelName(n))}</td><td>${f4(m.final_test.f1)}</td><td>${f4(m.final_test.recall)}</td>
-    <td>${pct(m.final_test.false_positive_rate, 2)}</td><td>${m.active ? "yes" : "no"}</td></tr>`).join("");
-}
