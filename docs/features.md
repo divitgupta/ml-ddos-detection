@@ -143,8 +143,9 @@ cross-dataset splits, never as a feature.
 
 Two differences remain, and both are listed as limitations:
 
-1. **Flows are cut at the window edge.** A live or PCAP window is a few seconds
-   long. CICFlowMeter only closes a flow after a 120 s timeout or a FIN. A long
+1. **Flows are cut at the window edge.** A live window is one second long, a PCAP
+   window 1 s by default (2, 5 or 10 s optional). CICFlowMeter only closes a flow
+   after a 120 s timeout or a FIN. A long
    benign connection therefore looks shorter and faster live than it did in
    training.
 2. **Single-packet flows are skipped** (`MIN_PACKETS = 2`), because they have no

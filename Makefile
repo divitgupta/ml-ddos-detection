@@ -10,7 +10,7 @@ else
 endif
 export PYTHONPATH := src
 
-.PHONY: help install train evaluate datasets train-all train-cv benchmark dashboard webapp traffic test clean
+.PHONY: help install train evaluate datasets train-all train-cv benchmark dashboard test clean
 
 help:
 	@echo "make install    - create venv and install requirements"
@@ -21,8 +21,6 @@ help:
 	@echo "make train      - (legacy v1) train RF / XGBoost / Isolation Forest + baseline"
 	@echo "make evaluate   - (legacy v1) evaluate -> artifacts/metrics.json"
 	@echo "make dashboard  - launch the web dashboard (Flask + Chart.js) on :8501"
-	@echo "make webapp     - run the demo web service (port 8000)"
-	@echo "make traffic    - send normal test traffic to the local web service"
 	@echo "make test       - run unit tests"
 	@echo "make clean      - remove artifacts and caches"
 
@@ -51,12 +49,6 @@ benchmark:
 
 dashboard:
 	$(PY) webdash/app.py
-
-webapp:
-	$(PY) webapp/app.py
-
-traffic:
-	$(PY) tools/traffic_gen.py --url http://127.0.0.1:8000/ --mode normal --duration 20
 
 test:
 	$(PY) -m pytest -q

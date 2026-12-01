@@ -113,8 +113,9 @@ function fillModels(r) {
   L.model = r.default;
   sel.value = L.model;
   L.liveCapture = !!r.live_capture;
-  // Pre-fill the capture interface the server itself uses (ens5 on EC2, en0 on a Mac)
+  // Pre-fill the capture interface the server itself uses (eth0 in a Codespace, en0 on a Mac)
   // unless the user has typed one.
+  L.defaultIface = r.default_interface || "";
   if (r.default_interface && !L.ifaceEdited) $("ifaceInput").value = r.default_interface;
   L.pcapJobs = r.pcap_jobs || [];
   const live = $("srcLive"), pcap = $("srcPcap");
@@ -137,6 +138,7 @@ function setSource(src) {
   $("speedCtl").hidden = src !== "pcap";
   $("scenarioCtl").hidden = src === "pcap";
   if (src === "pcap" && L.attack) L.attack = false;   // recorded traffic is never altered
+  restartClock();
   updateButtons();
   renderContextIdle();
 }
@@ -144,14 +146,14 @@ function setSource(src) {
 function toggleRun() {
   L.running = !L.running;
   updateButtons();
-  if (L.running) loop();
+  if (L.running) { restartClock(); loop(); }
   else { clearTimeout(L.timer); renderIdle(true); }
 }
 
 function toggleAttack() {
   if (L.source === "pcap") return;
   L.attack = !L.attack;
-  if (L.attack && !L.running) { L.running = true; loop(); }
+  if (L.attack && !L.running) { L.running = true; restartClock(); loop(); }
   updateButtons();
 }
 
@@ -167,37 +169,50 @@ function updateButtons() {
   else setStatus(L.source === "live" ? `live · ${ifaceValue()}` : "monitoring", "running");
 }
 
-const ifaceValue = () => ($("ifaceInput").value || "en0").trim();
+const ifaceValue = () => ($("ifaceInput").value || L.defaultIface || "").trim();
+
+/* Every graph on this page refreshes once a second: one tick, one request.
+   Synthetic and Live (TShark) return one 1-second window per tick. PCAP replay
+   advances as many recorded windows as the chosen speed covers in the real time
+   since the previous tick (1 s windows at 1x = one window a tick), so a slow
+   request is caught up on the next tick instead of slowing the replay down. */
+const TICK_MS = 1000;
+const MAX_REPLAY_WINDOWS = 10;                         // "max" speed, windows per tick
 
 async function loop() {
   if (!L.running || L.inFlight) return;
   L.inFlight = true;
   const started = performance.now();
-  const n = L.source === "pcap" ? (L.batch || 1) : 1;
-  try { await step(n); } finally { L.inFlight = false; }
+  try {
+    const n = windowsThisTick(started);
+    if (n > 0) await step(n);
+  } finally { L.inFlight = false; }
   const took = performance.now() - started;
-  const interval = windowInterval();                   // ms of real time per window
-  // PCAP replay keeps its speed over a slow link (an SSH tunnel to another region
-  // can take 1-2 s per request): when one request takes longer than a window is
-  // allowed, the next request asks the server for several consecutive windows.
-  L.batch = L.source === "pcap" ? Math.min(20, Math.max(1, Math.ceil(took / interval))) : 1;
-  const wait = Math.max(0, n * interval - took);
-  if (L.running) L.timer = setTimeout(loop, wait);
+  if (L.running) L.timer = setTimeout(loop, Math.max(0, TICK_MS - took));
 }
 
-function windowInterval() {
-  if (L.source === "live") return 300;                 // the capture itself takes 5 s
-  if (L.source === "pcap") {
-    const job = L.pcapJobs.find((j) => j.id === $("pcapSelect").value);
-    const speed = $("speedSelect").value;
-    if (speed === "max") return 100;                   // 10 windows a second
-    return (1000 * ((job && job.window_seconds) || 5)) / Number(speed);
-  }
-  return 1200;
+function restartClock() {
+  L.lastTick = null;
+  L.replayOwed = 0;
+}
+
+function windowsThisTick(now) {
+  if (L.source !== "pcap") return 1;
+  const first = L.lastTick == null;
+  const elapsed = first ? TICK_MS : Math.min(now - L.lastTick, 5000);
+  L.lastTick = now;
+  const speed = $("speedSelect").value;
+  if (speed === "max") return MAX_REPLAY_WINDOWS;
+  const job = L.pcapJobs.find((j) => j.id === $("pcapSelect").value);
+  const perSecond = Number(speed) / ((job && job.window_seconds) || 1);   // recorded windows per real second
+  L.replayOwed = (L.replayOwed || 0) + (perSecond * elapsed) / 1000;
+  if (first) L.replayOwed = Math.max(L.replayOwed, 1);                    // show a window straight away
+  const n = Math.min(MAX_REPLAY_WINDOWS * 2, Math.floor(L.replayOwed + 0.05));
+  L.replayOwed -= n;
+  return n;
 }
 
 async function step(windows = 1) {
-  if (L.source === "live") setStatus(`capturing 5 s on ${ifaceValue()}…`, L.attack ? "attack" : "running");
   const r = await postJSON("/api/step", {
     model: L.model, environment: L.env, source: L.source, scenario: L.scenario, attack: L.attack,
     interface: ifaceValue(), pcap_job: $("pcapSelect").value, windows,

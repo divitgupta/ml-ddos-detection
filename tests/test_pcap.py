@@ -24,7 +24,7 @@ needs_tshark = pytest.mark.skipif(not tshark_available(), reason="TShark not ins
 
 
 def _run(path, score_fn=None, out_dir=None):
-    job = PcapJob(id="0" * 12, filename=Path(path).name, path=str(path))
+    job = PcapJob(id="0" * 12, filename=Path(path).name, path=str(path), window_seconds=5.0)
     return process_capture(job, score_fn, out_dir)
 
 
@@ -167,7 +167,7 @@ def test_score_fn_predictions_in_summary(pcap):
 @needs_tshark
 def test_job_manager_runs_persists_and_reloads(tmp_path):
     mgr = PcapJobManager(tmp_path / "uploads")
-    job, target = mgr.create("../../evil name.pcap")
+    job, target = mgr.create("../../evil name.pcap", window_seconds=5.0)
     assert target.parent == tmp_path / "uploads" / job.id     # no path traversal
     assert target.name == "evil_name.pcap"
     write_pcap(target, demo_packets())

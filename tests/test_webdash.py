@@ -163,7 +163,7 @@ def test_pcap_source_ignores_the_attack_button(client, tmp_path):
         pytest.skip("TShark not installed")
     c, webapp = client
     mgr = PcapJobManager(tmp_path / "uploads")
-    job, target = mgr.create("demo.pcap")
+    job, target = mgr.create("demo.pcap", window_seconds=5.0)
     write_pcap(target, demo_packets())
     mgr.start(job, background=False)
     webapp._res["pcap"] = mgr

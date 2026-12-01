@@ -139,7 +139,7 @@ function progress(barId, textId, frac, text) {
   $(barId).style.width = `${Math.round(100 * Math.max(0, Math.min(1, frac)))}%`;
   $(textId).textContent = text;
 }
-async function pollJob(jobId, onTick, everyMs = 800) {
+async function pollJob(jobId, onTick, everyMs = 1000) {
   for (;;) {
     const j = await api(`/api/jobs/${jobId}`);
     onTick(j);
