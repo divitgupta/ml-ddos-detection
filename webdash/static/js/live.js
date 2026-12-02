@@ -219,6 +219,7 @@ async function step(windows = 1) {
     interface: ifaceValue(), pcap_job: $("pcapSelect").value, windows,
   });
   if (!r || r.error) { showError(r ? r.error : "No response from the server"); return; }
+  L.failStreak = 0;
   renderWindow(r);
   updateButtons();
 }
@@ -291,11 +292,18 @@ function renderContextIdle() {
   $("contextLine").innerHTML = parts.join(" · ");
 }
 
+/* A live window can fail for a moment: TShark is restarted (every 10 min, or when another
+   tab switches the interface) or a second is empty. Keep the stream and the attack running
+   and retry; give up only after MAX_FAIL_STREAK failures in a row (e.g. no capture rights). */
+const MAX_FAIL_STREAK = 5;
+
 function showError(msg) {
-  const transient = /No packets captured/i.test(msg);
-  if (!transient) { L.running = false; L.attack = false; clearTimeout(L.timer); updateButtons(); }
-  setBanner("idle", "⚠", transient ? "No traffic in this window" : "Could not score this window", esc(msg));
-  setStatus(transient ? "waiting for packets" : "error", transient ? "running" : "error");
+  L.failStreak = (L.failStreak || 0) + 1;
+  const capture = /No packets captured|TShark capture failed|TShark stopped/i.test(msg);
+  const transient = capture && L.failStreak < MAX_FAIL_STREAK;
+  if (!transient) { L.running = false; L.attack = false; L.failStreak = 0; clearTimeout(L.timer); updateButtons(); }
+  setBanner("idle", "⚠", transient ? `Capture hiccup — retrying (${L.failStreak}/${MAX_FAIL_STREAK - 1})` : "Could not score this window", esc(msg));
+  setStatus(transient ? "retrying capture" : "error", transient ? "running" : "error");
 }
 
 /* ---------------------------------------------------------------- render a window */
