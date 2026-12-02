@@ -59,7 +59,8 @@ Traffic sources: **Synthetic** (the default), **Live (TShark)** on the
 Codespace's own `eth0`, or a **PCAP** replayed at 1× / 5× / max.
 
 The repository includes **six flow datasets** (CIC-DDoS2019 and CIC-IDS2017 samples,
-the cloud DDoS, flooding, SDN and lab datasets) and **nine PCAP captures**, so
+the cloud DDoS, flooding, SDN and lab datasets) and **23 PCAP captures** (DDoS floods,
+reflection attacks, Dridex/Ursnif malware traffic, benign control), so
 everything works in a Codespace without downloads. See [data/README.md](data/README.md).
 On the PCAP Analysis page, pick a capture under *Or a capture included in the repository*
 and click **Analyse bundled capture**. To add another dataset, drag the CSV onto
