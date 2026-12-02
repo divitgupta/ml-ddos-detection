@@ -111,6 +111,39 @@ def test_pcap_upload_scores_windows_with_the_chosen_model(env):
     assert listed[0]["id"] == job["id"]
 
 
+@needs_tshark
+def test_bundled_capture_is_listed_and_analysed(env, monkeypatch):
+    from pcap_utils import demo_packets, write_pcap
+    samples = env.tmp / "pcaps"
+    (samples / "lab").mkdir(parents=True)
+    write_pcap(samples / "lab" / "demo.pcap", demo_packets())
+    (samples / "notes.txt").write_text("not a capture")
+    monkeypatch.setattr(env.pages, "SAMPLE_PCAPS", samples)
+    c = env.client
+    listed = c.get("/api/pcap/samples").get_json()["samples"]
+    assert [s["path"] for s in listed] == ["lab/demo.pcap"]
+    r = c.post("/api/pcap/samples/analyse", json={"path": "lab/demo.pcap", "model": "NaiveBayes", "window": 5})
+    job = r.get_json()
+    assert r.status_code == 200 and job["model"] == "NaiveBayes"
+    for _ in range(200):
+        job = c.get(f"/api/pcap/jobs/{job['id']}").get_json()
+        if job["status"] in ("done", "error"):
+            break
+        time.sleep(0.05)
+    assert job["status"] == "done" and job["summary"]["flows"] == 4
+    assert (samples / "lab" / "demo.pcap").exists()          # the bundled file is copied, never moved
+
+
+@pytest.mark.parametrize("path", ["../uploads/x.pcap", "notes.txt", "/etc/passwd", ""])
+def test_bundled_capture_rejects_anything_not_listed(env, monkeypatch, path):
+    samples = env.tmp / "pcaps"
+    samples.mkdir()
+    (samples / "notes.txt").write_text("not a capture")
+    monkeypatch.setattr(env.pages, "SAMPLE_PCAPS", samples)
+    r = env.client.post("/api/pcap/samples/analyse", json={"path": path, "model": "NaiveBayes"})
+    assert r.status_code == 404
+
+
 @pytest.mark.parametrize("name, data, msg", [
     ("notes.txt", b"hello", "Only .pcap"),
     ("x.pcap", None, "Choose"),

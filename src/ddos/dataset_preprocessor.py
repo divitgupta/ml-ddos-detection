@@ -117,6 +117,11 @@ _LABEL_ROWS: list[tuple[str, str, str, str]] = [
     ("ACK Flooding", DDOS, "ACK flood", "Flooding-based DDoS"),
     ("HTTP Flooding", DDOS, "HTTP flood", "Flooding-based DDoS"),
     ("ICMP Flooding", DDOS, "ICMP flood", "Flooding-based DDoS"),
+    # Lab DDoS captures (this project's controlled testbed, data/raw/lab-ddos-captures)
+    ("DDoS-SYN", DDOS, "SYN flood", "Lab DDoS captures"),
+    ("DDoS-SYN-LowRate", DDOS, "Low-rate SYN flood", "Lab DDoS captures"),
+    ("DDoS-UDP", DDOS, "UDP flood", "Lab DDoS captures"),
+    ("DDoS-ICMP", DDOS, "ICMP flood", "Lab DDoS captures"),
     # binary 0/1 labels (e.g. DDoS-SDN 2025 "binary_0n1d": 0 = normal, 1 = DDoS)
     ("Binary label 0", BENIGN, "Benign", "binary-labelled datasets"),
     ("Binary label 1", DDOS, "DDoS (unspecified)", "binary-labelled datasets"),
