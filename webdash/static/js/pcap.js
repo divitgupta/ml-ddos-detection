@@ -6,6 +6,7 @@ const P = { jobs: [], selected: null, charts: {}, polling: false };
 registerPage("pcap", {
   async init() {
     $("pcapForm").addEventListener("submit", uploadPcap);
+    $("pcapSampleBtn").addEventListener("click", analyseSample);
     $("pcapReplayBtn").addEventListener("click", () => {
       if (!P.selected) return;
       window.LIVE_PRESET = { source: "pcap", job: P.selected, speed: $("pcapReplaySpeed").value };
@@ -32,7 +33,14 @@ registerPage("pcap", {
     P.charts.services = hbar($("pcapServices"), C.blue);
   },
   async show() {
-    const [jobs, models] = await Promise.all([api("/api/pcap/jobs"), api("/api/models")]);
+    const [jobs, models, samples] = await Promise.all([api("/api/pcap/jobs"), api("/api/models"), api("/api/pcap/samples")]);
+    const list = (samples && samples.samples) || [];
+    $("pcapSampleRow").hidden = !list.length;
+    const prevSample = $("pcapSample").value;
+    $("pcapSample").innerHTML = list.map((s) =>
+      `<option value="${esc(s.path)}">${esc(s.path)} (${fmtBytes(s.size_bytes)})</option>`).join("");
+    if (list.some((s) => s.path === prevSample)) $("pcapSample").value = prevSample;
+    $("pcapSampleBtn").disabled = !jobs.tshark;
     $("pcapLimit").textContent = `(.pcap / .pcapng / .cap, up to ${jobs.max_mb} MB)`;
     const sel = $("pcapModel");
     const prev = sel.value;
@@ -61,6 +69,20 @@ async function uploadPcap(e) {
   $("pcapUploadBtn").disabled = false;
   if (!r || r.error) { progress("pcapBar", "pcapProgressText", 0, r ? r.error : "Upload failed"); return; }
   $("pcapFile").value = "";
+  follow(r.id);
+}
+
+async function analyseSample() {
+  const path = $("pcapSample").value;
+  if (!path) return;
+  $("pcapSampleBtn").disabled = true;
+  progress("pcapBar", "pcapProgressText", 0, `Analysing ${path}…`);
+  const r = await api("/api/pcap/samples/analyse", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path, model: $("pcapModel").value, window: $("pcapWindow").value }),
+  });
+  $("pcapSampleBtn").disabled = false;
+  if (!r || r.error) { progress("pcapBar", "pcapProgressText", 0, r ? r.error : "Could not start the analysis"); return; }
   follow(r.id);
 }
 

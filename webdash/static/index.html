@@ -201,6 +201,13 @@
         </label>
         <div class="ctl btns"><button class="primary" type="submit" id="pcapUploadBtn">Upload &amp; analyse</button></div>
       </form>
+      <div class="controls flat" id="pcapSampleRow" hidden>
+        <label class="ctl grow">
+          <span>Or a capture included in the repository (data/pcaps/)</span>
+          <select id="pcapSample"></select>
+        </label>
+        <div class="ctl btns"><button type="button" id="pcapSampleBtn">Analyse bundled capture</button></div>
+      </div>
       <div class="progress" id="pcapProgress" hidden>
         <div class="bar"><span id="pcapBar"></span></div>
         <div class="progress-text" id="pcapProgressText"></div>

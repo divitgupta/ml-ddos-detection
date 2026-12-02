@@ -8,6 +8,7 @@ import html
 import io
 import json
 import re
+import shutil
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -30,6 +31,7 @@ from resources import (
 
 pages = Blueprint("pages", __name__)
 RAW = cfg.paths.data_raw
+SAMPLE_PCAPS = RAW.parent / "pcaps"     # captures shipped with the repository (data/pcaps/)
 WINDOW_CHOICES = (1.0, 2.0, 5.0, 10.0)   # 1 s: replay at 1x refreshes every second
 
 
@@ -53,6 +55,57 @@ def _pcap_scorer(model_id: str):
     return score
 
 
+def _pcap_options(form) -> tuple[str | None, float, str | None]:
+    """Model and window for a PCAP job, from an upload form or a JSON body: (model, window, error)."""
+    model = form.get("model") or predictor().default_model()
+    try:
+        predictor().resolve(model)
+    except KeyError as e:
+        return None, 0.0, str(e)
+    try:
+        window = float(form.get("window", 1))
+    except (TypeError, ValueError):
+        window = 1.0
+    if window not in WINDOW_CHOICES:
+        return None, 0.0, f"Window must be one of {WINDOW_CHOICES} seconds."
+    return model, window, None
+
+
+def _sample_pcaps() -> list[Path]:
+    if not SAMPLE_PCAPS.is_dir():
+        return []
+    return sorted(p for p in SAMPLE_PCAPS.rglob("*")
+                  if p.is_file() and p.suffix.lower() in ALLOWED_EXTENSIONS)
+
+
+@pages.route("/api/pcap/samples")
+def pcap_samples():
+    """Captures that ship with the repository, so they can be analysed without an upload."""
+    return jsonify({"samples": [{"path": p.relative_to(SAMPLE_PCAPS).as_posix(), "name": p.name,
+                                 "size_bytes": p.stat().st_size} for p in _sample_pcaps()]})
+
+
+@pages.route("/api/pcap/samples/analyse", methods=["POST"])
+def pcap_sample_analyse():
+    body = request.get_json(silent=True) or {}
+    wanted = str(body.get("path", ""))
+    # Only a file from the listing is accepted, never an arbitrary path.
+    source = next((p for p in _sample_pcaps() if p.relative_to(SAMPLE_PCAPS).as_posix() == wanted), None)
+    if source is None:
+        return _err("Unknown bundled capture.", 404)
+    if not tshark_available():
+        return _err("TShark is not installed on this server, so captures cannot be read.")
+    model, window, error = _pcap_options(body)
+    if error:
+        return _err(error)
+    mgr = pcap_jobs()
+    job, target = mgr.create(source.name, window_seconds=window)
+    shutil.copyfile(source, target)
+    job.model = model
+    mgr.start(job, score_fn=_pcap_scorer(model))
+    return jsonify(job.to_dict())
+
+
 @pages.route("/api/pcap/upload", methods=["POST"])
 def pcap_upload():
     f = request.files.get("file")
@@ -62,17 +115,9 @@ def pcap_upload():
         return _err("Only .pcap, .pcapng and .cap files are accepted.")
     if not tshark_available():
         return _err("TShark is not installed on this server, so captures cannot be read.")
-    model = request.form.get("model") or predictor().default_model()
-    try:
-        predictor().resolve(model)
-    except KeyError as e:
-        return _err(str(e))
-    try:
-        window = float(request.form.get("window", 1))
-    except ValueError:
-        window = 1.0
-    if window not in WINDOW_CHOICES:
-        return _err(f"Window must be one of {WINDOW_CHOICES} seconds.")
+    model, window, error = _pcap_options(request.form)
+    if error:
+        return _err(error)
     mgr = pcap_jobs()
     job, target = mgr.create(f.filename, window_seconds=window)
     written = 0

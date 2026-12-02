@@ -65,6 +65,10 @@ training until it is added here — it is never merged silently.
 | ACK Flooding | DDoS | ACK flood | Flooding-based DDoS |
 | HTTP Flooding | DDoS | HTTP flood | Flooding-based DDoS |
 | ICMP Flooding | DDoS | ICMP flood | Flooding-based DDoS |
+| DDoS-SYN | DDoS | SYN flood | Lab DDoS captures |
+| DDoS-SYN-LowRate | DDoS | Low-rate SYN flood | Lab DDoS captures |
+| DDoS-UDP | DDoS | UDP flood | Lab DDoS captures |
+| DDoS-ICMP | DDoS | ICMP flood | Lab DDoS captures |
 | Binary label 0 | BENIGN | Benign | binary-labelled datasets |
 | Binary label 1 | DDoS | DDoS (unspecified) | binary-labelled datasets |
 

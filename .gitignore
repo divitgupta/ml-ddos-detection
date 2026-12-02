@@ -10,6 +10,13 @@ venv/
 data/raw/*
 !data/raw/.gitkeep
 !data/raw/cicddos2019_sample.csv
+# Datasets kept in the repository (samples and small datasets, see data/README.md);
+# full-size downloads placed in data/raw/ stay local.
+!data/raw/ais_cloud_ddos.csv
+!data/raw/flooding_ddos_multiclass.csv
+!data/raw/ddos_sdn_2025.csv
+!data/raw/cicids2017/
+!data/raw/lab-ddos-captures/
 data/processed/
 # Uploaded PCAP files and their processed windows (can contain private traffic)
 data/uploads/

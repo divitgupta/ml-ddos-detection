@@ -56,9 +56,14 @@ Then, on **Live Detection**:
 6. **■ Stop attack**: back to green.
 
 Traffic sources: **Synthetic** (the default), **Live (TShark)** on the
-Codespace's own `eth0`, or a **PCAP** replayed at 1× / 5× / max. To add a
-dataset, drag the CSV onto `data/raw/` in the Codespace's Explorer and click
-**↻ Refresh** on the Dataset Manager page.
+Codespace's own `eth0`, or a **PCAP** replayed at 1× / 5× / max.
+
+The repository includes **six flow datasets** (CIC-DDoS2019 and CIC-IDS2017 samples,
+the cloud DDoS, flooding, SDN and lab datasets) and **nine PCAP captures**, so
+everything works in a Codespace without downloads. See [data/README.md](data/README.md).
+On the PCAP Analysis page, pick a capture under *Or a capture included in the repository*
+and click **Analyse bundled capture**. To add another dataset, drag the CSV onto
+`data/raw/` in the Codespace's Explorer and click **↻ Refresh** on the Dataset Manager page.
 
 **On a laptop:**
 
@@ -89,7 +94,8 @@ The earlier AWS EC2 deployment (Terraform, CloudWatch) is kept on the
 src/ddos/     detection package: features, capture, PCAP, datasets, training, registry, predictor
 webdash/      the dashboard (Flask API + HTML/CSS/JS + Chart.js)
 config/       config.yaml (paths, risk thresholds) · profiles.yaml · training.yaml
-data/raw/     the CIC-DDoS2019 sample (other datasets go here, gitignored)
+data/raw/     the six bundled flow datasets (full-size downloads placed here stay local)
+data/pcaps/   bundled PCAP captures for the PCAP Analysis page
 .devcontainer/  GitHub Codespaces: container, setup (TShark, training), dashboard start
 tests/        pytest suite (make test)
 docs/         documentation
