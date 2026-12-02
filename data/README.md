@@ -2,7 +2,8 @@
 
 Everything in this folder is committed, so a Codespace has datasets and captures to
 work with straight after it is created. Large files are reduced to samples: no file is
-over 25 MB, and the repository stays well inside GitHub's limits (100 MB per file).
+over 25 MB among the datasets, no capture is over 64 MB, and the repository stays
+inside GitHub's limits (100 MB per file, about 400 MB in total).
 Full-size downloads you put in `data/raw/` are git-ignored and stay on your machine.
 
 ## Flow datasets (`data/raw/`), shown on the Dataset Manager page
@@ -23,21 +24,27 @@ until a run includes the lab or flooding dataset.
 
 ## PCAP captures (`data/pcaps/`), shown on the PCAP Analysis page
 
-| File | Packets | What it is |
+| Folder / file | Packets | What it is |
 |---|---:|---|
-| `lab/lab_syn_30s.pcap` | first 30 s | Lab SYN flood (testbed, 10.0.0.x) |
-| `lab/lab_lowrate_30s.pcap` | first 30 s | Lab low-rate SYN flood |
-| `lab/lab_udp_30s.pcap` | first 30 s | Lab UDP flood |
-| `lab/lab_icmp_30s.pcap` | first 30 s | Lab ICMP flood |
+| `lab/train_{syn,lowrate,udp,icmp}.pcap` | 47k–84k each, ~3 min | Lab SYN, low-rate SYN, UDP and ICMP floods (testbed, 10.0.0.x); the source of `lab-ddos-captures/train.csv` |
+| `lab/test_{syn,lowrate,udp,icmp}.pcap` | 29k–52k each, ~2 min | The same four floods, recorded separately; the source of `lab-ddos-captures/test.csv` |
 | `reflection/amp.TCP.reflection.SYNACK.pcap` | 8,000 | TCP SYN-ACK reflection |
 | `reflection/amp.UDP.DNSANY.pcap` | 12,000 | DNS ANY amplification |
 | `reflection/amp.UDP.isakmp.pcap` | 3,984 | ISAKMP amplification |
-| `reflection/amp.UDP.memcached.ntp.cldap.pcap` | first 10,000 | Memcached / NTP / CLDAP amplification |
+| `reflection/amp.UDP.memcached.ntp.cldap.pcap` | 29,000 | Memcached / NTP / CLDAP amplification |
+| `malware/dridex/2020-*-Dridex-infection-traffic.pcap` (5) | 5k–13k each | Dridex banking-trojan infection traffic: **not DDoS**, useful to check false positives |
+| `malware/ursnif/Ursnif-traffic-example-{1..5}.pcap` | 1.4k–7.8k each | Ursnif infection traffic: **not DDoS** |
 | `benign_control.pcap` | 357 | Benign control traffic (documentation addresses) |
 
-The lab captures are the first 30 seconds of the test captures behind
-`lab-ddos-captures/test.csv`; `editcap` trimmed them to keep each under 10 MB.
-Captures contain no labels, so the PCAP page shows **model predictions only**.
+**The malware captures are stored headers-only.** `editcap -s 128` keeps the first 128 bytes
+of every packet, so the Dridex and Ursnif executables they carried are no longer in the
+files. TShark still reports every packet's original length, so the dashboard extracts
+exactly the same 28 features as from the full captures (checked field by field on
+`2020-09-29`); only Wireshark's payload view is lost. The originals stay in your local
+analysis folders. A test fails if an executable or a full-payload capture appears there.
+
+Captures contain no labels, so the PCAP page shows **model predictions only**. Four lab
+captures are over 50 MB; GitHub accepts files up to 100 MB.
 
 ## Sources and citation
 
@@ -50,6 +57,8 @@ Captures contain no labels, so the PCAP page shows **model predictions only**.
   Intrusion Detection Dataset: the CICIDS2017 Case Study", IEEE SPW 2021.
 - **Lab DDoS captures** and **benign_control.pcap**: generated for this project in a
   controlled test network.
+- **Dridex and Ursnif traffic**: public malware-traffic analysis exercises (e.g.
+  malware-traffic-analysis.net); used here headers-only.
 - **Cloud DDoS (AIS)**, **Flooding-based DDoS multi-class**, **DDoS-SDN 2025** and the
   **amp.\*** reflection captures: public research datasets. Add their citations here
   before publishing results that use them.

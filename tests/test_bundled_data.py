@@ -47,4 +47,17 @@ def test_bundled_pcaps_have_a_capture_header():
     magics = {b"\xa1\xb2\xc3\xd4", b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\x3c\x4d", b"\x4d\x3c\xb2\xa1", b"\x0a\x0d\x0d\x0a"}
     for f in files:
         assert f.read_bytes()[:4] in magics, f
-        assert f.stat().st_size < 50 * 2**20, f"{f} is too large for the repository"
+        assert f.stat().st_size < 95 * 2**20, f"{f} is too close to GitHub's 100 MB file limit"
+
+
+def test_malware_captures_carry_no_executables():
+    """Malware-traffic captures are stored headers-only (editcap -s 128): no PE payloads."""
+    files = sorted((PCAPS / "malware").rglob("*.pcap")) if (PCAPS / "malware").exists() else []
+    if not files:
+        pytest.skip("no malware-traffic captures")
+    for f in files:
+        data = f.read_bytes()
+        assert b"This program cannot be run in DOS mode" not in data, f
+        assert data[:4] in (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4")
+        snaplen = int.from_bytes(data[16:20], "little" if data[:4] == b"\xd4\xc3\xb2\xa1" else "big")
+        assert snaplen <= 128, f"{f} keeps full payloads (snaplen {snaplen})"
