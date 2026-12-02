@@ -19,6 +19,7 @@ registerPage("live", {
       api("/api/schema"), api("/api/environments"), api("/api/models"), api("/api/metrics")]);
     L.schema = schema;
     $("featCount").textContent = `(${schema.n_features} features)`;
+    renderFeatureList(schema);
     fillEnvironments(envs);
     fillModels(models);
     renderMetrics(metrics);
@@ -502,6 +503,13 @@ function renderFlows(flows, tick) {
   }));
   if (L.pinned) renderFeatures(L.pinned.flow, L.pinned.tick, true);
   else renderFeatures(flows[0], tick, false);
+}
+
+function renderFeatureList(schema) {
+  $("featListCount").textContent = `(${schema.n_features} features in ${Object.keys(schema.groups).length} groups)`;
+  $("featureListTable").querySelector("tbody").innerHTML = schema.features.map((x, i) => `
+    <tr><td class="mono">${i + 1}</td><td>${esc(x.group)}</td><td><b>${esc(x.label)}</b><div class="muted small mono">${esc(x.name)}</div></td>
+      <td class="mono">${esc(x.unit)}</td><td>${esc(x.description)}</td></tr>`).join("");
 }
 
 function renderFeatures(f, tick, pinned) {
