@@ -88,7 +88,7 @@ PACKETS = [
     # UDP DNS C:53000 <-> D:53 — payload = udp.length - 8
     _pkt(100.000, C, D, 17, 53000, 53, udp_len=48),
     _pkt(100.002, D, C, 17, 53, 53000, udp_len=128),
-    # ICMP echo C <-> D — payload = ip.len - 20 (IP) - 8 (ICMP)
+    # ICMP echo C <-> D — 0 payload bytes, as in CICFlowMeter (TCP/UDP payload only)
     _pkt(101.000, C, D, 1, ip_len=84),
     _pkt(101.001, D, C, 1, ip_len=84),
     # a single packet: not scored, like the training data
@@ -141,7 +141,8 @@ def test_udp_flow_payload_and_udp_features(flows):
 
 def test_icmp_flow(flows):
     f = flows.loc[1]
-    assert (f.fwd_bytes_total, f.bwd_bytes_total) == (56, 56)
+    assert (f.fwd_bytes_total, f.bwd_bytes_total) == (0, 0)
+    assert f.pkt_len_mean == 0 and f.avg_packet_size == 0
     assert (f.src_port, f.dst_port) == (0, 0)
     assert (f.is_tcp, f.is_udp, f.is_icmp) == (0, 0, 1)
 
@@ -155,8 +156,11 @@ def test_flow_has_all_v2_and_legacy_columns(flows):
 def test_payload_length_fallbacks():
     assert payload_length({"tcp.len": "120"}) == 120
     assert payload_length({"udp.length": "8"}) == 0
-    assert payload_length({"ip.len": "60", "ip.hdr_len": "20", "ip.proto": "1"}) == 32
-    assert payload_length({"ipv6.plen": "40", "ipv6.nxt": "58"}) == 32
+    # ICMP / ICMPv6 carry no payload bytes in CICFlowMeter, so none here either
+    assert payload_length({"ip.len": "60", "ip.hdr_len": "20", "ip.proto": "1"}) == 0
+    assert payload_length({"ipv6.plen": "40", "ipv6.nxt": "58"}) == 0
+    # TCP without tcp.len: IP total length minus the IP header
+    assert payload_length({"ip.len": "60", "ip.hdr_len": "20", "ip.proto": "6"}) == 40
     assert payload_length({"frame.len": "74"}) == 74
 
 
@@ -169,7 +173,7 @@ def test_icmp_error_carrying_udp_header_stays_icmp():
     f = batch.flows.iloc[0]
     assert f.protocol == 1 and f.is_icmp == 1 and f.is_udp == 0
     assert (f.src_port, f.dst_port) == (0, 0)
-    assert f.fwd_bytes_total == 2 * (56 - 20 - 8)
+    assert f.fwd_bytes_total == 0          # ICMP: no payload bytes, not the quoted UDP length
 
 
 def test_ipv6_flows():
@@ -193,7 +197,7 @@ def test_ipv6_flows():
     assert set(df.index) == {6, 17, 58}
     assert df.loc[6, "bwd_bytes_total"] == 500 and df.loc[6, "is_tcp"] == 1
     assert df.loc[17, "fwd_bytes_total"] == 200 and df.loc[17, "is_udp"] == 1
-    assert df.loc[58, "fwd_bytes_total"] == 56
+    assert df.loc[58, "fwd_bytes_total"] == 0      # ICMPv6: no payload bytes, as in CICFlowMeter
     assert tuple(df.loc[58, ["is_tcp", "is_udp", "is_icmp"]]) == (0, 0, 0)
 
 

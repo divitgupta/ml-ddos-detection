@@ -8,10 +8,9 @@ Where flows come from (never invented when real ones exist):
                           training run (flows the models never trained on),
                           matched to each service's protocol;
   * SYN / UDP floods   -> real hold-out flows of those attack families;
-  * HTTP flood         -> real flows when a dataset provides them (CIC-IDS2017),
-                          otherwise generated packet by packet;
-  * ICMP flood         -> generated packet by packet: no ICMP flows exist in the
-                          training data, so it is an UNSEEN attack.
+  * HTTP / ICMP flood  -> real flows when a training dataset provides them
+                          (HTTP: CIC-IDS2017; ICMP: the lab captures), otherwise
+                          generated packet by packet and shown as an UNSEEN attack.
 
 Generated attacks go through feature_extractor.flows_from_packets, exactly like
 live capture. Ports, service names and origin are labels for the dashboard and

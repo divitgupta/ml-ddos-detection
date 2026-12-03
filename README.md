@@ -18,20 +18,33 @@ detected is up to the selected model.
 
 ## Results
 
-Final test on 12,758 hold-out CIC-DDoS2019 flows that were never used for training:
+The models train on **CIC-DDoS2019 + this project's lab captures + CIC-IDS2017**
+(201,461 flows). Two tests, both on traffic never used for training:
+
+**1. Hold-out test** (40,293 flows from the same three datasets):
 
 | Model | Recall | False-positive rate | F1 |
 |---|---|---|---|
-| Ensemble (XGBoost + Random Forest + LightGBM) | 0.9989 | 0.07 % | **0.9993** |
-| Random Forest | 0.9983 | **0.04 %** | 0.9991 |
-| XGBoost | 0.9985 | 0.14 % | 0.9990 |
-| Isolation Forest (no attack labels) | 0.9537 | 5.3 % | 0.9687 |
-| *Fixed threshold rules* | **0.4092** | **14.6 %** | 0.5639 |
+| Random Forest | 0.9989 | **0.06 %** | **0.9990** |
+| Ensemble (XGBoost + Random Forest + LightGBM) | 0.9989 | **0.06 %** | 0.9989 |
+| XGBoost | 0.9990 | 0.08 % | 0.9988 |
+| *Fixed threshold rules* | **0.2734** | **17.6 %** | 0.3479 |
 
-A fixed rule ("alert if packets/s > X") misses most floods: it catches 15 % of
-SYN-flood flows, 5 % of UDP-flood flows and 0.3 % of TFTP-reflection flows. The
-tree models catch over 99 % of each. All 11 models, the 5-fold CV scores and the
-recall per attack family are in [docs/results.md](docs/results.md).
+**2. Real-capture check**: recorded packets turned into flows exactly as Live
+mode does. The lab's separately recorded test floods (18,571 attack flows) and
+2,229 flows of benign and malware (non-DDoS) traffic:
+
+| Model | Lab floods caught (SYN · low-rate SYN · UDP · ICMP) | False alarms on benign captures |
+|---|---|---|
+| Ensemble | 99.8 % · 100 % · 100 % · 100 % | 0.9 % |
+| XGBoost | 99.9 % · 100 % · 100 % · 100 % | 1.4 % |
+| Random Forest | 99.2 % · 99.8 % · 99.9 % · 92.7 % | **0 %** |
+
+Trained on CIC-DDoS2019 alone, the same models scored F1 0.999 on their own
+hold-out yet caught **0 %** of those lab floods. A high test score on one
+dataset did not mean the model would work on real packets, which is why the
+training mix changed. All 11 models, before/after, the per-family recall and the
+earlier CIC-DDoS2019-only numbers are in [docs/results.md](docs/results.md).
 
 ## Run it in GitHub Codespaces
 
@@ -84,7 +97,7 @@ The earlier AWS EC2 deployment (Terraform, CloudWatch) is kept on the
 | [docs/dashboard.md](docs/dashboard.md) | The six pages, banner rules, traffic sources, industry profiles, attack scenarios |
 | [docs/training.md](docs/training.md) | The models, training methodology (hold-out first, CV for selection only), model registry, datasets |
 | [docs/features.md](docs/features.md) | The 28 features, protocol encoding, per-dataset availability |
-| [docs/results.md](docs/results.md) | Every metric, CV scores, per-family recall, unseen-attack results, the historical v1 numbers |
+| [docs/results.md](docs/results.md) | Every metric, CV scores, per-family recall, the real-capture check, the CIC-DDoS2019-only run, the historical v1 numbers |
 | [docs/architecture.md](docs/architecture.md) | Components, data flow, leakage rules, Codespaces hosting, repository layout |
 | [docs/runbook.md](docs/runbook.md) | Setting up the Codespace, the demo script and viva talking points |
 | [docs/labels.md](docs/labels.md) | How dataset labels map to BENIGN / DDoS / DoS / Other Attack |
@@ -104,10 +117,16 @@ docs/         documentation
 
 ## Limitations and safety
 
-- **Lab data.** CIC-DDoS2019 floods are very regular, so near-perfect scores say
-  more about the dataset than about real networks.
-- **Unseen attacks.** The ICMP and HTTP floods are not in the training data, and
-  supervised models mostly miss them; Isolation Forest flags them as suspicious.
+- **Lab data.** All training data comes from lab testbeds. Near-perfect
+  hold-out scores say more about the datasets than about real networks; the
+  real-capture check is the better guide.
+- **Per-flow view.** Each flow is judged on its own. A flood of SYNs to a
+  *closed* port (each one refused) looks like ordinary refused connections, and
+  floods over loopback (`lo`) have microsecond timings no dataset contains, so
+  `hping3` against 127.0.0.1 is not a valid test. Replay the lab test captures
+  (PCAP Analysis) for a real-packet demo.
+- **Isolation Forest** (no attack labels) catches none of the lab floods: next to
+  CIC-IDS2017's varied normal traffic they do not look unusual enough.
 - **Simulation, not protection.** The industry profiles are labels on simulated
   traffic, attack traffic is never sent on a network, and mitigation only logs
   what it would do (dry-run).

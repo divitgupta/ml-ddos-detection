@@ -12,7 +12,9 @@ The first packet seen decides the direction: its sender is the *forward* side
 and the replies are *backward*.
 
 Units are seconds (s) and bytes (B). **Packet lengths are payload bytes**
-(TCP/UDP payload, not the whole frame), which matches CICFlowMeter.
+(TCP/UDP payload, not the whole frame), which matches CICFlowMeter. ICMP and
+other protocols count **0 payload bytes**, also as in CICFlowMeter (its export of
+the lab captures has 0 bytes for every ICMP flow).
 
 ## The 28 features
 
@@ -79,8 +81,8 @@ Then `is_tcp = (protocol == 6)`, `is_udp = (protocol == 17)` and
 cover 6, 17, 1, 0, 58 and the UNSW strings. The Dataset Manager shows the raw
 protocol values found in each file, so an unexpected encoding is visible before
 training. The CIC-DDoS2019 sample contains TCP (6), UDP (17) and 282 rows of
-`0`. It has **no ICMP rows**, which is why the ICMP flood is an *unseen* attack
-(see the README).
+`0`. It has **no ICMP rows**; the lab captures supply the ICMP floods in the
+default training mix.
 
 ## Availability per dataset
 
@@ -139,7 +141,7 @@ cross-dataset splits, never as a feature.
 | Flow building | done by CICFlowMeter | `feature_extractor.flows_from_packets`: bidirectional 5-tuple, first packet = forward |
 | Units | µs → s | seconds from packet timestamps |
 | Minimum duration | CICFlowMeter's 1 µs resolution | the same 1 µs floor (`MIN_DURATION_S`) |
-| TCP flags | 0/1 presence | packet counts, converted to 0/1 presence for models trained on presence (`harmonize`) |
+| TCP flags | 0/1 presence | packet counts, converted to 0/1 presence for models trained on presence (`harmonize`). When datasets that count flags (CIC-IDS2017, the lab captures) are combined with CIC-DDoS2019, their counts are converted to presence too, so all 28 features are kept |
 
 Two differences remain, and both are listed as limitations:
 

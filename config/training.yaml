@@ -2,7 +2,13 @@
 # and edited from the dashboard's Model Training page).
 
 # Dataset ids from data/raw/ (see `python -m ddos.dataset_loader`).
-datasets: [cicddos2019-sample]
+# CIC-DDoS2019 alone teaches only that dataset's attacks: its models caught almost
+# none of the lab's SYN / UDP / ICMP floods when read from packets.
+# The lab TRAIN recording and CIC-IDS2017 add short floods, ICMP and far more
+# varied normal traffic. The lab TEST recording (lab-ddos-captures-test and
+# data/pcaps/lab/test_*.pcap) is never trained on: the field check scores it.
+# For the original CIC-DDoS2019-only models: datasets: [cicddos2019-sample]
+datasets: [cicddos2019-sample, lab-ddos-captures-train, cicids2017]
 combine_strategy: intersection     # intersection | impute_indicators
 target: ddos_vs_benign             # ddos_vs_benign | attack_vs_benign
 max_rows_per_dataset: 150000       # stratified sample per dataset (rare labels kept)
@@ -16,6 +22,8 @@ random_state: 42
 enforce_identical: true
 activate_new: true                 # newly trained versions become the active ones
 svm_max_train_rows: 20000          # RBF SVM trains on a stratified subsample of this size
+field_check: true                  # after training, score the new models on the bundled PCAPs
+                                   # through the live packet-to-flow extractor (ddos.field_eval)
 
 models: [XGBoost, RandomForest, LightGBM, CatBoost, DecisionTree, SVM, KNN,
          LogisticRegression, NaiveBayes, IsolationForest, Ensemble]

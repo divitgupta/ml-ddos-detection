@@ -24,8 +24,8 @@ attacks:
   icmp_flood:
     label: ICMP flood
     protocol: ICMP
-    families: []                           # no ICMP flows exist in the training data
-    description: Echo-request flood; shown as an UNSEEN attack (not in training data).
+    families: [ICMP flood]                 # trained when the lab captures (or the flooding dataset) are in the mix
+    description: Echo-request flood that saturates the link; generated and shown as UNSEEN when no training dataset has ICMP floods.
   http_flood:
     label: HTTP request flood
     protocol: TCP

@@ -162,4 +162,15 @@ def active_benchmark(include_curves: bool = True) -> dict:
                                                       "duplicates_dropped", "class_counts", "target")}
         out["data"]["run_id"] = b.get("run_id")
         out["data"]["created"] = b.get("created")
+        out["field_check"] = _field_check_for_active(b, out["models"])
     return out
+
+
+def _field_check_for_active(b: dict, active: dict) -> dict | None:
+    """The real-capture check, kept only for models whose checked version is still active."""
+    fc = b.get("field_check")
+    if not fc or not fc.get("available"):
+        return fc
+    checked = {n: (b.get("models") or {}).get(n, {}).get("version") for n in fc.get("models", {})}
+    models = {n: r for n, r in fc["models"].items() if n in active and checked.get(n) == active[n]["version"]}
+    return {**fc, "models": models}

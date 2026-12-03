@@ -65,11 +65,16 @@ If the dashboard ever stops: `bash .devcontainer/start-dashboard.sh`.
   rows of the per-family table in [results.md](results.md).
 - **ROC and PR curves.** Use the log scale: all strong models sit in the
   top-left corner, and the differences are in the 0.01–1 % false-alarm range.
-- **An unseen attack.** Back on Live Detection, choose **HTTP request flood**
-  and launch it with XGBoost: almost nothing is flagged, because there are no
-  HTTP floods in the training data. Switch to **Isolation Forest** and launch
-  it again: most flows turn amber (*suspicious*). This is the honest limit of
-  supervised learning, and why an anomaly detector is kept alongside it.
+- **Real-capture check (Model Comparison page).** The table under the
+  per-family recall: recorded lab floods, read from packets exactly as Live mode
+  reads them, caught at 99–100 % by the Ensemble and XGBoost, with about 1 %
+  false alarms on benign and malware captures. Trained on CIC-DDoS2019 alone, the
+  same models caught 0 % of those floods despite F1 0.999 on their own test set.
+- **Real packets on Live Detection.** On PCAP Analysis, process
+  `lab/test_syn.pcap` (or `test_icmp.pcap`) and replay it in Live: the banner
+  turns red from the model's predictions on real recorded packets. (A flood
+  with `hping3` on `lo` is not a valid test: loopback timings exist in no
+  training dataset; see [results.md](results.md).)
 - **Weak model.** Choose **Naive Bayes** with a SYN flood: it misses most of
   it. The banner follows the model, not the button.
 

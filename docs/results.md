@@ -1,17 +1,168 @@
 # Results
 
-Two sets of results live in the model registry:
+Three sets of results are documented here:
 
-- **v2** (active): the 10 models plus the ensemble, on the 28-feature canonical
-  schema, produced by `python -m ddos.model_trainer` (`make train-all`).
-- **v1** (historical): the original Random Forest / XGBoost / Isolation Forest on
-  the 14-feature schema, the numbers in the first presentation deck. Only the v1
-  Threshold baseline is still in the registry; the v1 ML models are no longer
-  offered (`make train && make evaluate` reproduces the numbers). See the end of
-  this file.
+- **Active: the wider training mix** (this first part). The 10 models plus the
+  ensemble on the 28-feature schema, trained on CIC-DDoS2019 + the lab capture
+  *train* recording + CIC-IDS2017, by `python -m ddos.model_trainer`
+  (`make train-all`), and checked on recorded packet captures.
+- **The earlier CIC-DDoS2019-only run** (further down). The same models trained
+  on the CIC-DDoS2019 sample alone: the numbers in the poster and the paper.
+  `datasets: [cicddos2019-sample]` in `config/training.yaml` reproduces them.
+- **v1** (historical): the original 14-feature models of the first deck, at the end.
 
 All numbers are measured, not assumed. Re-running shifts them slightly with
 the seed. `make benchmark` prints the current table.
+
+## Why the training mix changed
+
+The CIC-DDoS2019-only models scored F1 0.999 on their own hold-out, yet caught
+**almost none of the floods in the lab test captures** once those were read
+from packets the way Live mode reads them (0 % for XGBoost, Random Forest and
+the Ensemble). The packet-to-flow extractor was not the cause: flows built from
+the lab packets match the lab's CICFlowMeter export column for column. The
+models had learned what *CIC-DDoS2019's* attacks look like. Its "Syn" flows,
+for example, last 46 s, while a lab SYN flood flow is a SYN and a SYN-ACK
+3 ms apart.
+
+So the default training data became three datasets:
+
+| Dataset | Flows used | What it adds |
+|---|---:|---|
+| CIC-DDoS2019 sample | 63,789 | reflection attacks, SYN, UDP, UDP-lag |
+| Lab captures, **train** recording only | 32,928 | short SYN, low-rate SYN, UDP and **ICMP** floods from a real testbed |
+| CIC-IDS2017 (5-day sample) | 104,744 | far more varied normal traffic, HTTP (LOIC) DDoS |
+
+- **201,461 flows** after dropping 17,635 duplicates (before splitting): 126,693
+  benign, 74,768 DDoS (37.1 % attack). CIC-IDS2017's DoS, port-scan, brute-force
+  and other non-DDoS classes are left out (the target is DDoS vs benign).
+- All **28 features** are kept. CIC-DDoS2019 stores TCP flags as 0/1 presence,
+  the other two count them, so the counts are turned into presence (count > 0)
+  for every dataset; live and PCAP flows get the same conversion at prediction.
+- Two extractor fixes came with it. ICMP packets now count **0 payload bytes**,
+  as in CICFlowMeter (live ICMP flows used to carry byte values no training flow
+  had), and the combiner no longer drops the flag features when datasets mix the
+  two flag definitions.
+- The lab **test** recording is never trained on. It is what the real-capture
+  check below scores.
+
+## Final test, wider mix (hold-out, 40,293 flows)
+
+A 20 % stratified hold-out of the combined data, split off first and used once.
+
+| Model | Accuracy | Precision | Recall | F1 | FPR | ROC-AUC | ms/flow |
+|---|---|---|---|---|---|---|---|
+| Random Forest | 0.9993 | 0.9991 | 0.9989 | **0.9990** | **0.06 %** | 1.0000 | 0.0010 |
+| Ensemble (XGB + RF + LGBM) | 0.9992 | 0.9989 | 0.9989 | 0.9989 | **0.06 %** | 1.0000 | 0.0035 |
+| XGBoost | 0.9991 | 0.9987 | 0.9990 | 0.9988 | 0.08 % | 1.0000 | 0.0004 |
+| LightGBM | 0.9991 | 0.9987 | 0.9989 | 0.9988 | 0.08 % | 1.0000 | 0.0020 |
+| CatBoost | 0.9991 | 0.9988 | 0.9987 | 0.9988 | 0.07 % | 1.0000 | 0.0002 |
+| KNN | 0.9991 | 0.9987 | 0.9989 | 0.9988 | 0.07 % | 0.9996 | 0.0543 |
+| Decision Tree | 0.9990 | 0.9985 | 0.9988 | 0.9986 | 0.09 % | 0.9992 | 0.0001 |
+| SVM (RBF) | 0.9976 | 0.9957 | 0.9980 | 0.9968 | 0.26 % | 0.9997 | 0.0063 |
+| Logistic Regression | 0.9924 | 0.9821 | 0.9977 | 0.9898 | 1.07 % | 0.9974 | 0.0002 |
+| Naive Bayes | 0.9066 | 0.9424 | 0.7970 | 0.8636 | 2.87 % | 0.9156 | 0.0003 |
+| Isolation Forest | 0.8648 | 0.8858 | 0.7300 | 0.8004 | 5.56 % | 0.9520 | 0.0042 |
+| *Fixed threshold rules* | — | — | 0.2734 | 0.3479 | 17.6 % | — | — |
+
+By dataset (XGBoost): CIC-DDoS2019 part F1 0.9985 (FPR 0.31 %, up from 0.14 %
+when it was trained alone), CIC-IDS2017 part F1 0.9996, lab part F1 1.000.
+The attack-type model names the family with 96.1 % accuracy, macro F1 0.707
+over 14 families.
+
+## Real-capture check (recorded packets, as Live mode sees them)
+
+`python -m ddos.field_eval` (also run at the end of every `make train-all`, and
+shown on the Model Comparison page) reads the bundled PCAP files with TShark,
+cuts them into 1-second windows and builds flows with the live extractor:
+
+- **Lab test floods**: `data/pcaps/lab/test_*.pcap`, recorded separately from the
+  training recording. 18,571 attack and 5,590 normal flows, labelled by testbed
+  address (attackers 10.0.0.7–9 and spoofed 10.10.0.0/16; normal hosts 10.0.0.1–6).
+- **Benign captures**: `benign_control.pcap` plus the 10 Dridex and Ursnif
+  infection captures, 2,229 flows. Malware, but not DDoS, so every DDoS verdict is
+  a false alarm.
+
+Share of lab attack flows caught, before (CIC-DDoS2019 only) → after (wider mix):
+
+| Model | SYN | Low-rate SYN | UDP | ICMP | Lab normal: false alarms | Benign captures: false alarms |
+|---|---|---|---|---|---|---|
+| Ensemble | 0 % → **99.8 %** | 0 % → **100 %** | 0.1 % → **100 %** | 0 % → **100 %** | 0 % → 0 % | 1.0 % → 0.9 % |
+| XGBoost | 0 % → 99.9 % | 0 % → 100 % | 0.1 % → 100 % | 0 % → 100 % | 0 % → 5.3 % | 1.9 % → 1.4 % |
+| Random Forest | 0 % → 99.2 % | 0 % → 99.8 % | 0 % → 99.9 % | 0 % → 92.7 % | 0 % → 0 % | 0.3 % → **0 %** |
+| LightGBM | 90.1 % → 99.9 % | 95.0 % → 100 % | 23.9 % → 100 % | 0 % → 100 % | 0 % → 0.5 % | 2.3 % → 1.1 % |
+| CatBoost | 20.9 % → 99.9 % | 20.5 % → 100 % | 33.5 % → 100 % | 0 % → 100 % | 0 % → 0 % | 2.2 % → 1.8 % |
+| SVM | 0 % → 100 % | 0 % → 100 % | 43.1 % → 100 % | 0 % → 100 % | 0 % → 0 % | 4.3 % → 2.8 % |
+| KNN | 0 % → 100 % | 0 % → 100 % | 88.4 % → 100 % | 0 % → 100 % | 0 % → 6.1 % | 4.6 % → 0.8 % |
+| Decision Tree | 0 % → 99.3 % | 0 % → 99.8 % | 26.7 % → 100 % | 0 % → 18.6 % | 9.7 % → 0 % | 10.1 % → 2.6 % |
+| Logistic Regression | 0 % → 100 % | 0 % → 100 % | 68.9 % → 100 % | 0 % → 100 % | 0.3 % → 17.5 % | 11.5 % → 4.8 % |
+| Naive Bayes | 0 % → 0 % | 0 % → 0 % | 100 % → 100 % | 0 % → 100 % | 0 % → 17.5 % | 3.1 % → 4.3 % |
+| Isolation Forest | 0 % → 0 % | 0 % → 0 % | 0 % → 0 % | 0 % → 0 % | 0 % → 0 % | 0.1 % → 1.0 % |
+
+Reading it:
+
+1. **The hold-out score did not predict real-capture behaviour.** Every
+   CIC-DDoS2019-only model scored F1 ≥ 0.997 on its own hold-out and still
+   missed most real-packet floods. The check is what shows a model generalises.
+2. **The Ensemble is the best all-round choice**: ≥ 99.8 % of every lab flood,
+   no false alarms on the lab's normal traffic, 0.9 % on the benign captures.
+   Random Forest has no false alarms at all but misses 7 % of the ICMP flood.
+3. **Isolation Forest no longer helps.** Trained on benign traffic only, it
+   finds the lab floods no stranger than the far more varied normal traffic of
+   CIC-IDS2017, so it flags none of them.
+4. **Reflection captures** (`amp.*`, no per-flow labels) are flagged 36–74 %
+   by the strong models. Those captures mix requests to the reflectors with the
+   amplified replies, so a lower share is expected.
+
+## Floods over loopback are not a valid test
+
+`hping3 -S` against 127.0.0.1 on `lo` is *not* detected by the wider-mix models,
+and the CIC-DDoS2019-only models' detection of it was an artefact:
+
+| hping3-style SYN flood (300 flows) | CIC-2019-only XGBoost | Wider-mix XGBoost |
+|---|---|---|
+| Over loopback (~20 µs replies): closed port, open port or spoofed | 100 % | 0 % |
+| Over a network (3 ms replies), spoofed, half-open (the classic SYN flood) | **0 %** | **100 %** |
+
+Loopback replies come back in about 20 µs, a timing that exists in no training
+dataset. The old models flagged *anything* that fast, including the dashboard's
+own loopback requests. To a model trained on real networks, the flood is out of
+distribution. A single SYN answered by a reset (a closed port) also looks like
+an ordinary refused connection; CIC-IDS2017 labels every such flow benign. So
+does a flood from a real (unspoofed) source address over a network, whose own
+kernel resets every half-open connection: both models score it 0 %. Real SYN
+floods spoof their sources, which is the case caught at 100 %. A flood is
+visible in the *volume* of those flows per second, which a per-flow model does
+not see. For a real-packet demo, replay the lab test captures
+(PCAP Analysis → replay in Live) instead.
+
+## Live Detection scenarios, wider mix (measured through the API)
+
+Share of injected attack flows classified DDoS, three windows at full attack
+level (300 flows), Banking environment. All four scenarios now replay real
+hold-out flows: the lab captures supply ICMP floods and CIC-IDS2017 supplies
+HTTP floods, so none of them is *unseen* any more.
+
+| Model | SYN flood | UDP flood | ICMP flood | HTTP flood |
+|---|---|---|---|---|
+| XGBoost | 100 % | 100 % | 100 % | 99.7 % |
+| Random Forest | 99.7 % | 100 % | 100 % | 100 % |
+| Ensemble | 100 % | 100 % | 100 % | 99.3 % |
+| LightGBM / CatBoost / SVM / KNN / Decision Tree / LR | 99.3–100 % | 99.7–100 % | 100 % | 99.3–100 % |
+| Naive Bayes | 16–20 % | 99.7 % | 100 % | 0 % |
+| Isolation Forest | 7–10 % (84–88 % flagged) | 4 % (14 % flagged) | 0 % (100 % flagged) | 0 % |
+
+Normal flows flagged over the same windows: 0–2 of about 110 for the strong
+models (Logistic Regression up to 4, Isolation Forest 10–13). Naive Bayes and
+Isolation Forest vary by a few points between runs.
+
+The unseen-attack experiment can still be shown: train on CIC-DDoS2019 alone
+from the Model Training page, and the ICMP and HTTP floods are generated packet
+by packet again and marked unseen.
+
+---
+
+# The earlier CIC-DDoS2019-only run (the poster and paper numbers)
 
 ## Data
 
@@ -23,8 +174,8 @@ the seed. `make benchmark` prints the current table.
 - **63,789 flows** remain: 14,276 benign, 49,513 DDoS (77.6 % attack).
 - **Final test set:** a 20 % stratified hold-out, **12,758 flows**, split off
   first and used once.
-- The sample has no IP, port or timestamp columns, so grouped, time-based and
-  cross-dataset splits wait for CICIDS2017.
+- The sample has no IP, port or timestamp columns, so grouped and time-based
+  splits need CIC-IDS2017 or the lab captures.
 
 ## Final test (hold-out, 12,758 flows)
 
@@ -160,6 +311,9 @@ the banner went amber, not red.
   very regular, which makes them easy for tree models. The relative story (ML ≫
   fixed thresholds; supervised vs anomaly detection on unseen attacks) is what
   transfers.
+- **Later finding:** the real-capture check (top of this file) showed that these
+  models catch almost none of the lab test floods when read from packets, even
+  though they score F1 0.999 here. That is why the default training mix changed.
 - The scenario table is one run with random sampling. Percentages move by a
   few points between runs.
 - The threshold rules were not tuned to this dataset. Tuning would raise them
