@@ -179,6 +179,7 @@ class TrainingConfig:
     enforce_identical: bool = True     # same hold-out, same folds, same method for every model
     activate_new: bool = True
     svm_max_train_rows: int = 20_000
+    field_check: bool = False          # also score the new models on the bundled PCAPs (ddos.field_eval)
     models: list[str] = field(default_factory=lambda: MODEL_NAMES + [ENSEMBLE])
     default: ModelSettings = field(default_factory=ModelSettings)
     per_model: dict[str, ModelSettings] = field(default_factory=dict)
@@ -534,6 +535,17 @@ def run_training(tcfg: TrainingConfig, data: TrainingData | None = None, cfg=Non
     else:
         bench["attack_type"] = at
 
+    if tcfg.field_check:
+        say("field check", "scoring the new models on the bundled packet captures")
+        bench["field_check"] = field_check(registry, bench, cfg, out_dir)
+        if bench["field_check"].get("available"):
+            for name, r in bench["field_check"]["models"].items():
+                s_ = r["summary"]
+                say("field check", f"{name}: lab floods caught {s_['lab_detection_rate']:.1%}, "
+                                   f"false alarms on benign captures {s_['benign_false_alarm_rate']:.1%}")
+        else:
+            say("field check", f"skipped: {bench['field_check']['reason']}")
+
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "runs").mkdir(exist_ok=True)
     bench["activated"] = tcfg.activate_new
@@ -545,6 +557,24 @@ def run_training(tcfg: TrainingConfig, data: TrainingData | None = None, cfg=Non
         # benchmark.json always describes the ACTIVE models; every run is kept in runs/.
         (out_dir / "benchmark.json").write_text(text)
     return bench
+
+
+def field_check(registry: ModelRegistry, bench: dict, cfg, out_dir: Path) -> dict:
+    """Score the just-trained versions on the bundled PCAPs (see ddos.field_eval)."""
+    from .field_eval import evaluate_models
+    from .predictor import Predictor
+
+    pred = Predictor(out_dir)
+    pred.registry = registry
+    ids = {f"{name}@{m['version']}": name for name, m in bench["models"].items()}
+    try:
+        res = evaluate_models(pred, list(ids), cfg.paths.data_raw.parent / "pcaps",
+                              cfg.paths.data_processed / "field_flows")
+    except Exception as e:                     # a broken capture must not fail a training run
+        return {"available": False, "reason": f"{type(e).__name__}: {e}"}
+    if res.get("available"):
+        res["models"] = {ids[k]: v for k, v in res["models"].items()}
+    return res
 
 
 HOLDOUT_POOL = "holdout_flows.joblib"

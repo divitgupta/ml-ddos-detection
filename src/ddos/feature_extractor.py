@@ -15,6 +15,9 @@ Definitions follow CICFlowMeter, checked against the CIC-DDoS2019 sample:
   * standard deviations are sample std (n-1), like Apache SummaryStatistics;
   * flows with a single packet are not scored: the training data has none.
 
+Only TCP and UDP carry payload bytes; ICMP and other protocols count 0, as in
+CICFlowMeter.
+
 Two documented differences from the CIC CSVs:
   * average packet size is recomputed as total payload / total packets on BOTH
     sides (CICFlowMeter's own "Average Packet Size" column does not equal that);
@@ -294,25 +297,28 @@ def packet_protocol(row: dict) -> int:
 def payload_length(row: dict, proto: int | None = None) -> int:
     """Payload bytes of one packet from TShark fields (headers excluded).
 
-    TCP -> segment length; UDP -> UDP length minus its 8-byte header; otherwise
-    IPv4 total length minus the IP header (and the 8-byte ICMP header), or the
-    IPv6 payload length (minus 8 for ICMPv6). Frame length is the last resort
-    when no layer lengths were captured.
+    TCP -> segment length; UDP -> UDP length minus its 8-byte header. When those
+    fields are missing, the IPv4 total length minus the IP header (or the IPv6
+    payload length) stands in, and the frame length is the last resort.
+
+    Every other protocol (ICMP, ICMPv6, ...) counts as 0 payload bytes, as in
+    CICFlowMeter, which only measures TCP and UDP payload: in the lab captures'
+    CICFlowMeter export every ICMP flow has 0 bytes. Counting the echo data here
+    gave live/PCAP ICMP flows byte features the models never saw in training.
     """
     proto = packet_protocol(row) if proto is None else proto
     if proto == PROTO_TCP and _has(row, "tcp.len"):
         return max(_int(row["tcp.len"]), 0)
     if proto == PROTO_UDP and _has(row, "udp.length"):
         return max(_int(row["udp.length"]) - 8, 0)
+    if proto not in (PROTO_TCP, PROTO_UDP) and proto >= 0:
+        return 0
     ip_len = _int(row.get("ip.len"), -1)
     if ip_len >= 0:
-        hdr = _int(row.get("ip.hdr_len"), 20)
-        extra = 8 if _int(row.get("ip.proto")) == PROTO_ICMP else 0
-        return max(ip_len - hdr - extra, 0)
+        return max(ip_len - _int(row.get("ip.hdr_len"), 20), 0)
     plen = _int(row.get("ipv6.plen"), -1)
     if plen >= 0:
-        extra = 8 if _int(row.get("ipv6.nxt")) == PROTO_ICMPV6 else 0
-        return max(plen - extra, 0)
+        return max(plen, 0)
     return max(_int(row.get("frame.len")), 0)
 
 

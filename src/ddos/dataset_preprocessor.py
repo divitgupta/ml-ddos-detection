@@ -31,7 +31,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .feature_extractor import FLAG_FEATURES, from_cicflowmeter, norm_col
+from .feature_extractor import FLAG_FEATURES, from_cicflowmeter, harmonize, norm_col
 from .features import (
     APPROXIMATE,
     DERIVED,
@@ -482,22 +482,31 @@ class CombinePlan:
     dropped: dict[str, str]              # feature -> reason
     warning: str | None = None
     variants: dict[str, str] = field(default_factory=dict)   # kept feature -> its definition
+    converted: dict[str, list[str]] = field(default_factory=dict)  # feature -> datasets re-expressed
 
     def to_dict(self) -> dict:
         return {"strategy": self.strategy, "features": self.features, "n_features": len(self.features),
                 "indicators": self.indicators, "dropped": self.dropped, "warning": self.warning,
-                "variants": self.variants}
+                "variants": self.variants, "converted": self.converted}
+
+
+PRESENCE = "presence-0/1"
 
 
 def plan_combination(datasets: dict[str, Adapted], strategy: str = INTERSECTION) -> CombinePlan:
     """Decide which canonical features survive when these datasets are combined."""
     if strategy not in (INTERSECTION, IMPUTE):
         raise ValueError(f"Unknown strategy {strategy!r}")
-    keep, indicators, dropped, kept_variants = [], [], {}, {}
+    keep, indicators, dropped, kept_variants, converted = [], [], {}, {}, {}
     for f in FEATURE_COLUMNS_V2:
         providers = {n: a for n, a in datasets.items() if a.availability[f] != UNAVAILABLE}
         missing = [n for n in datasets if n not in providers]
         variants = {a.variants[f] for a in providers.values()}
+        if f in FLAG_FEATURES and variants == {CANONICAL, PRESENCE}:
+            # A flag count always converts to presence (count > 0), never the reverse:
+            # keep the flag as 0/1 in every dataset instead of dropping it.
+            converted[f] = sorted(n for n, a in providers.items() if a.variants[f] == CANONICAL)
+            variants = {PRESENCE}
         if not providers:
             dropped[f] = "unavailable in every dataset"
         elif len(variants) > 1:
@@ -511,7 +520,8 @@ def plan_combination(datasets: dict[str, Adapted], strategy: str = INTERSECTION)
             if missing:
                 indicators.append(f"{f}__missing")
     warning = LEAKAGE_WARNING if indicators else None
-    return CombinePlan(strategy, keep, indicators, dropped, warning, kept_variants)
+    converted = {f: v for f, v in converted.items() if f in keep}
+    return CombinePlan(strategy, keep, indicators, dropped, warning, kept_variants, converted)
 
 
 def combine(datasets: dict[str, Adapted], strategy: str = INTERSECTION,
@@ -527,6 +537,9 @@ def combine(datasets: dict[str, Adapted], strategy: str = INTERSECTION,
     parts = []
     for name, a in datasets.items():
         part = a.features[plan.features].copy()
+        to_presence = {f: PRESENCE for f, names in plan.converted.items() if name in names}
+        if to_presence:
+            part = harmonize(part, to_presence)
         for ind in plan.indicators:
             part[ind] = int(a.availability[ind.removesuffix("__missing")] == UNAVAILABLE)
         part = pd.concat([part, a.labels], axis=1)

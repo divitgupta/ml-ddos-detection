@@ -121,7 +121,43 @@ function renderComparison() {
   $("cmpCmModel").innerHTML = rows.map((r) => `<option value="${esc(r.name)}">${esc(modelName(r.name))}</option>`).join("");
   renderConfusion();
   renderFamilies(rows);
+  renderField(rows);
   renderAttackType();
+}
+
+/* Detection on the lab TEST floods and false alarms on benign / malware captures, read
+   from packets exactly as Live mode does (ddos.field_eval). Higher is better for
+   "caught", lower for "false alarms", so the colour scale flips between them. */
+function renderField(rows) {
+  const fc = K.b.field_check, t = $("cmpField");
+  const head = t.querySelector("thead"), body = t.querySelector("tbody");
+  if (!fc || !fc.available || !Object.keys(fc.models || {}).length) {
+    head.innerHTML = "";
+    body.innerHTML = `<tr class="empty"><td>${esc(fc && fc.reason ? fc.reason :
+      "Not run for the active models yet: train again, or run python -m ddos.field_eval.")}</td></tr>`;
+    $("cmpFieldNote").textContent = "";
+    return;
+  }
+  const caps = fc.captures || [];
+  const lab = caps.filter((c) => c.group === "lab");
+  const benign = caps.filter((c) => c.group === "benign");
+  const n = (list, k) => list.reduce((s, c) => s + (c[k] || 0), 0);
+  $("cmpFieldNote").textContent = `${n(lab, "attack_flows").toLocaleString()} attack and ` +
+    `${(n(lab, "flows") - n(lab, "attack_flows")).toLocaleString()} normal flows from the lab test recording ` +
+    `(never trained on; labelled by testbed address) · ${n(benign, "flows").toLocaleString()} flows from ` +
+    `${benign.length} benign and malware (not DDoS) captures · ${fc.window_seconds}-second windows, as in Live mode.`;
+  const cell = (v, good) => {
+    if (v == null) return "<td>—</td>";
+    const score = good ? v : 1 - Math.min(v * 10, 1);         // 10% false alarms or more = red
+    return `<td style="background:hsla(${Math.round(120 * score)},70%,40%,.28)">${pct(v, 1)}</td>`;
+  };
+  head.innerHTML = `<tr><th>Model</th>${lab.map((c) => `<th title="${c.attack_flows} attack flows">${esc(c.label)}<br><span class="muted small">caught</span></th>`).join("")}` +
+    `<th>Lab normal<br><span class="muted small">false alarms</span></th><th>Benign + malware<br><span class="muted small">false alarms</span></th></tr>`;
+  body.innerHTML = rows.filter((r) => fc.models[r.name]).map((r) => {
+    const m = fc.models[r.name];
+    return `<tr><td>${esc(modelName(r.name))}</td>${lab.map((c) => cell((m.lab[c.key] || {}).detection_rate, true)).join("")}` +
+      `${cell(m.summary.lab_false_alarm_rate, false)}${cell(m.summary.benign_false_alarm_rate, false)}</tr>`;
+  }).join("");
 }
 
 const pctTick = (v) => {

@@ -10,17 +10,22 @@ Full-size downloads you put in `data/raw/` are git-ignored and stay on your mach
 
 | Dataset | Folder / file | Rows | Features (of 28) | Classes | Notes |
 |---|---|---:|---:|---|---|
-| CIC-DDoS2019 (sample) | `cicddos2019_sample.csv` | 70,000 | 28 | DDoS 54,125 · BENIGN 15,875 | The training default. SYN, UDP, UDP-lag and reflection attacks. |
+| CIC-DDoS2019 (sample) | `cicddos2019_sample.csv` | 70,000 | 28 | DDoS 54,125 · BENIGN 15,875 | In the default training mix. SYN, UDP, UDP-lag and reflection attacks. |
 | CIC-IDS2017, corrected | `cicids2017/` (5 days) | 200,000 | 28 | BENIGN 133,028 · DoS 14,117 · DDoS 8,298 · Other 44,557 | Stratified 40,000-flow sample per day (seed 42, duplicates removed, every attack class kept). Has **timestamps and IP addresses**, so the time-based and IP-grouped splits work. |
 | Lab DDoS captures | `lab-ddos-captures/` (train + test) | 68,774 | 28 | DDoS 46,900 · BENIGN 21,874 | This project's controlled testbed (CICFlowMeter export). SYN, low-rate SYN, UDP and **ICMP** floods. Has timestamps and IPs (lab addresses 10.0.0.x). |
 | Cloud DDoS attacks (AIS) | `ais_cloud_ddos.csv` | 52,318 | 25 | DDoS 26,892 · BENIGN 25,426 | CICFlowMeter layout. |
 | Flooding-based DDoS, multi-class | `flooding_ddos_multiclass.csv` | 123,707 | 22 | DDoS 107,088 · BENIGN 16,619 | Window-aggregated features, not per-flow. UDP, SYN, ACK, HTTP and **ICMP** floods. |
 | DDoS-SDN 2025 (binary) | `ddos_sdn_2025.csv` | 200,378 | 8 | DDoS 154,301 · BENIGN 46,077 | Only 8 CICFlowMeter columns; best used with the *impute + missing indicators* strategy. |
 
-Label mapping for all of them: [docs/labels.md](../docs/labels.md). Training still uses
-the CIC-DDoS2019 sample by default (the reported results come from it); pick other
-datasets on the Model Training page. ICMP floods stay "unseen" for the default models
-until a run includes the lab or flooding dataset.
+Label mapping for all of them: [docs/labels.md](../docs/labels.md).
+
+**The default training mix** (`config/training.yaml`) is CIC-DDoS2019 + the lab captures'
+**train** recording (`lab-ddos-captures-train`) + CIC-IDS2017. A folder holding
+`train.csv` and `test.csv` also appears as `<folder>-train` and `<folder>-test`, so
+training can leave the lab's separately recorded **test** half (and the
+`data/pcaps/lab/test_*.pcap` files it came from) unseen for the real-capture check.
+The CIC-DDoS2019-only models (the poster and paper numbers) come back with
+`datasets: [cicddos2019-sample]`; see [docs/results.md](../docs/results.md).
 
 ## PCAP captures (`data/pcaps/`), shown on the PCAP Analysis page
 

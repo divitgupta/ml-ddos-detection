@@ -95,13 +95,19 @@ features, so a model cannot learn which industry a flow belongs to.
 
 | Scenario | Protocol | Source of the flows | In the training data? |
 |---|---|---|---|
-| TCP SYN flood | TCP | Replays real CIC-DDoS2019 `Syn` flows from the hold-out set | Yes |
-| UDP flood | UDP | Replays real `UDP`, `DrDoS_UDP` and `UDP-lag` flows | Yes |
-| ICMP flood | ICMP | Generated packet by packet, then turned into flows by the same extractor | **No: unseen attack** |
-| HTTP request flood | TCP | Generated packet by packet (only 8 WebDDoS rows exist in CIC-DDoS2019) | **No: unseen** until CICIDS2017 is added |
+| TCP SYN flood | TCP | Replays real SYN-flood flows from the hold-out set (CIC-DDoS2019 and the lab captures) | Yes |
+| UDP flood | UDP | Replays real `UDP`, `DrDoS_UDP`, `UDP-lag` and lab UDP-flood flows | Yes |
+| ICMP flood | ICMP | Replays real lab ICMP-flood flows | Yes, from the lab captures |
+| HTTP request flood | TCP | Replays real CIC-IDS2017 HTTP (LOIC) DDoS flows | Yes, from CIC-IDS2017 |
 
-What the models actually do with the unseen attacks: the share of injected
-flows classified **DDoS** at full attack level, from one measured run.
+With the default training mix every scenario is a trained attack, caught at
+99–100 % by the tree models, KNN and SVM ([results.md](results.md)). A scenario
+whose attack family is missing from the training data (for example ICMP and
+HTTP after training on CIC-DDoS2019 alone) is instead generated packet by
+packet, turned into flows by the live extractor and marked **unseen**.
+
+What the CIC-DDoS2019-only models did with those unseen attacks: the share of
+injected flows classified **DDoS** at full attack level, from one measured run.
 
 | Model | ICMP flood | HTTP flood |
 |---|---|---|
@@ -115,11 +121,15 @@ flows classified **DDoS** at full attack level, from one measured run.
 Supervised models only know the attacks they were trained on. The HTTP flood
 looks like many short, normal web requests, and every supervised model lets it
 through. The anomaly detector (Isolation Forest) is the only one that notices
-it. The table for every model is in [results.md](results.md).
+it. The table for every model is in [results.md](results.md). Adding the lab
+captures and CIC-IDS2017 to the training mix (the default now) closed this gap
+for ICMP and HTTP floods; an attack missing from every dataset would still get
+through.
 
 Good follow-ups for an evaluator:
 - Switch to **Isolation Forest** and launch a SYN flood. It marks most flows
   *suspicious* (amber) but rarely *DDoS*, because it only knows what normal
   looks like.
-- Launch the **ICMP** or **HTTP flood** and compare models.
+- Launch the **ICMP** or **HTTP flood** and compare models (train on
+  CIC-DDoS2019 alone first to see them as unseen attacks).
 - Open **Model Comparison** for the ROC and precision-recall curves.

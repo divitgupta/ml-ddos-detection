@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from ddos import dataset_loader as dl  # noqa: E402
 from ddos import dataset_preprocessor as dp  # noqa: E402
+from ddos.feature_extractor import FLAG_FEATURES  # noqa: E402
 from ddos.features import (  # noqa: E402
     APPROXIMATE,
     DERIVED,
@@ -152,6 +153,18 @@ def test_discover_one_dataset_per_file_or_folder(raw):
     assert len(ids["cicids2017"].files) == 2
 
 
+def test_a_folder_with_train_and_test_files_offers_each_half(tmp_path):
+    folder = tmp_path / "raw" / "lab"
+    folder.mkdir(parents=True)
+    for name in ("train.csv", "test.csv"):
+        (folder / name).write_text("Flow Duration,Label\n1,BENIGN\n")
+    entries = {e.id: e for e in dl.discover(tmp_path / "raw")}
+    assert set(entries) == {"lab", "lab-train", "lab-test"}
+    assert len(entries["lab"].files) == 2
+    assert [f.name for f in entries["lab-train"].files] == ["train.csv"]
+    assert [f.name for f in entries["lab-test"].files] == ["test.csv"]
+
+
 def test_schema_family_detection(raw):
     fam = {e.id: dl.entry_family(e) for e in dl.discover(raw)}
     assert fam == {
@@ -285,6 +298,25 @@ def test_intersection_of_cicflowmeter_layouts_keeps_all_28(raw):
     ds = _adapted(raw, "cicddos2019-mini", "cicids2017", "cse2018")
     plan = dp.plan_combination(ds, dp.INTERSECTION)
     assert plan.features == FEATURE_COLUMNS_V2 and plan.dropped == {} and plan.indicators == []
+
+
+def test_flag_counts_and_flag_presence_combine_as_presence(raw):
+    import copy
+    ds = _adapted(raw, "cicddos2019-mini", "cicids2017")
+    counts = copy.deepcopy(ds["cicids2017"])            # a dataset that counts flags (lab / corrected CIC-IDS2017)
+    for f in FLAG_FEATURES:
+        counts.variants[f] = dp.CANONICAL
+    counts.features["syn_count"] = 3.0
+    counts.features["ack_count"] = 0.0
+    ds["cicids2017"] = counts
+    plan = dp.plan_combination(ds, dp.INTERSECTION)
+    assert plan.features == FEATURE_COLUMNS_V2 and plan.dropped == {}
+    assert all(plan.variants[f] == "presence-0/1" for f in FLAG_FEATURES)
+    assert plan.converted["syn_count"] == ["cicids2017"]
+    df, _ = dp.combine(ds, dp.INTERSECTION)
+    part = df[df["__dataset"] == "cicids2017"]
+    assert set(part["syn_count"]) == {1.0} and set(part["ack_count"]) == {0.0}
+    assert set(df["syn_count"].dropna()) <= {0.0, 1.0}
 
 
 def test_intersection_cic_with_unsw_drops_incompatible_definitions(raw):

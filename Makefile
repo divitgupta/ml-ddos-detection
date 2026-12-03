@@ -10,7 +10,7 @@ else
 endif
 export PYTHONPATH := src
 
-.PHONY: help install train evaluate datasets train-all train-cv benchmark dashboard test clean
+.PHONY: help install train evaluate datasets train-all train-cv benchmark field-check dashboard test clean
 
 help:
 	@echo "make install    - create venv and install requirements"
@@ -18,6 +18,7 @@ help:
 	@echo "make train-all  - train + benchmark the 10 models, ensemble and attack-type model"
 	@echo "make train-cv   - same, with 5-fold CV for model selection (does not change active models)"
 	@echo "make benchmark  - print the benchmark of the active models"
+	@echo "make field-check - score the active models on the bundled packet captures"
 	@echo "make train      - (legacy v1) train RF / XGBoost / Isolation Forest + baseline"
 	@echo "make evaluate   - (legacy v1) evaluate -> artifacts/metrics.json"
 	@echo "make dashboard  - launch the web dashboard (Flask + Chart.js) on :8501"
@@ -46,6 +47,9 @@ train-cv:
 
 benchmark:
 	$(PY) -m ddos.model_trainer --report
+
+field-check:
+	$(PY) -m ddos.field_eval
 
 dashboard:
 	$(PY) webdash/app.py

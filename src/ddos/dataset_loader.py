@@ -98,7 +98,23 @@ def discover(raw_dir: Path) -> list[DatasetEntry]:
             files = sorted(p.rglob("*.csv"))
             if files:
                 out.append(_entry(_slug(p.name), p.name, files))
+                out.extend(_split_entries(p, files))
     return out
+
+
+SPLIT_NAMES = ("train", "test")
+
+
+def _split_entries(folder: Path, files: list[Path]) -> list[DatasetEntry]:
+    """A folder holding train.csv and test.csv also offers each half on its own.
+
+    The lab captures are two separate recordings: training on `<folder>-train` keeps
+    `<folder>-test` (and the PCAPs it was exported from) unseen for evaluation.
+    """
+    by_split = {f.stem.lower(): f for f in files if f.parent == folder}
+    if not all(s in by_split for s in SPLIT_NAMES):
+        return []
+    return [_entry(f"{_slug(folder.name)}-{s}", f"{folder.name} ({s})", [by_split[s]]) for s in SPLIT_NAMES]
 
 
 def get_entry(raw_dir: Path, dataset_id: str) -> DatasetEntry | None:

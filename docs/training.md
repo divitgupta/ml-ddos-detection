@@ -61,8 +61,10 @@ XGBoost and Isolation Forest are not registered.
 
 | Dataset | Status | Where |
 |---|---|---|
-| CIC-DDoS2019 (70k-row sample) | Included, the default | `data/raw/cicddos2019_sample.csv` |
-| CICIDS2017 | Download the *TrafficLabelling* (GeneratedLabelledFlows) CSVs | `data/raw/cicids2017/` |
+| CIC-DDoS2019 (70k-row sample) | Included, in the default mix | `data/raw/cicddos2019_sample.csv` |
+| Lab DDoS captures, train recording | Included, in the default mix (`lab-ddos-captures-train`) | `data/raw/lab-ddos-captures/train.csv` |
+| CICIDS2017 (5-day sample) | Included, in the default mix | `data/raw/cicids2017/` |
+| Lab DDoS captures, test recording | Included; kept out of training for the real-capture check | `data/raw/lab-ddos-captures/test.csv`, `data/pcaps/lab/test_*.pcap` |
 | CSE-CIC-IDS2018 | Optional | `data/raw/<any folder>/` |
 | UNSW-NB15 | Optional (training/testing-set CSVs or the raw 4-file set) | `data/raw/<any folder>/` |
 
@@ -72,8 +74,13 @@ XGBoost and Isolation Forest are not registered.
 - Labels are normalised to BENIGN / DDoS / DoS / Other Attack / Unknown
   ([labels.md](labels.md)). Unknown labels are reported, never merged silently.
 - The CIC-DDoS2019 sample has **no IP, port or timestamp columns**, so grouped
-  and time-based splits are disabled for it. The CICIDS2017 *TrafficLabelling*
-  files have them.
+  and time-based splits are disabled for it. CIC-IDS2017 and the lab captures
+  have them.
+- After training, `make train-all` runs the **real-capture check**
+  (`make field-check`, `field_check: true`): it scores the new models on
+  the bundled PCAPs through the live packet-to-flow extractor and saves the
+  result in `benchmark.json` for the Model Comparison page. Run it on its own to
+  refresh the active models' numbers.
 - Downloaded datasets are gitignored. Files over 500 MB are copied into
   `data/raw/` by hand instead of uploaded.
 

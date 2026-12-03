@@ -155,7 +155,7 @@ ml-ddos-detection/
 │   ├── pages_api.py · resources.py PCAP, datasets, training, registry, reports API; shared state
 │   └── static/                     index.html, style.css, js/ (one module per page), fonts
 ├── config/                       config.yaml (paths, risk thresholds) · profiles.yaml · training.yaml
-├── data/raw/                     the CIC-DDoS2019 sample; other datasets go here (gitignored)
+├── data/raw/ · data/pcaps/       bundled datasets (CIC-DDoS2019, CIC-IDS2017, lab captures) and PCAPs
 ├── .devcontainer/                GitHub Codespaces: container, setup, dashboard start
 ├── tests/                        pytest suite
 └── docs/                         this documentation

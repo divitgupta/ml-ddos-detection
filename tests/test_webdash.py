@@ -115,12 +115,31 @@ def test_attack_button_never_decides_the_banner(client):
     assert r["banner"]["state"] == "crit"                # ... the model's verdict still rules
 
 
-def test_unseen_scenario_is_labelled(client):
-    c, _ = client
+def test_unseen_scenario_is_labelled(client, monkeypatch):
+    # Without ICMP floods in the training data the scenario is generated and marked unseen ...
+    from ddos.traffic_profiles import FlowPool, TrafficGenerator
+
+    c, webapp = client
+    real = webapp.generator()
+    no_icmp = FlowPool(real.pool.frame[real.pool.frame["attack_family"] != "ICMP flood"],
+                       real.pool.source, real.pool.holdout)
+    monkeypatch.setitem(webapp._res, "generator", TrafficGenerator(real.profiles, no_icmp, seed=1))
     for _ in range(2):
         _, r = step(c, attack=True, scenario="icmp_flood", environment="military")
     assert r["window"]["scenario"] == "icmp_flood" and r["window"]["trained"] is False
     assert any(f["unseen"] for f in r["flows"] if f["origin"] == "injected-attack")
+
+
+def test_icmp_flood_replays_real_flows_when_trained_on(client):
+    # ... with the lab captures in the mix, it replays real hold-out ICMP flood flows.
+    c, webapp = client
+    if not webapp.generator().scenario_status("icmp_flood")["trained"]:
+        pytest.skip("the active training run has no ICMP flood flows")
+    for _ in range(2):
+        _, r = step(c, attack=True, scenario="icmp_flood", environment="military")
+    assert r["window"]["trained"] is True
+    atk = [f for f in r["flows"] if f["origin"] == "injected-attack"]
+    assert atk and not any(f["unseen"] for f in atk) and all(f["protocol_name"] == "ICMP" for f in atk)
 
 
 def test_flows_carry_all_28_features(client):
