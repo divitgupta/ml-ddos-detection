@@ -241,6 +241,9 @@ def api_step():
 
 _live_lock = threading.Lock()
 _live: dict = {"capture": None}
+# The dashboard's own HTTP port is left out of live captures: on lo / lo0 (and for
+# forwarded Codespace requests) each page refresh would otherwise be scored as a flow.
+DASHBOARD_PORT = int(os.environ.get("PORT", 8501))
 
 
 def _stop_live() -> None:
@@ -265,7 +268,7 @@ def _live_window(iface: str) -> pd.DataFrame:
         if cap is None or cap.stopped or cap.interface != iface or cap.age() > LiveCapture.max_age_s:
             if cap is not None:
                 cap.stop()
-            cap = _live["capture"] = LiveCapture(iface)
+            cap = _live["capture"] = LiveCapture(iface, exclude_ports=(DASHBOARD_PORT,))
             fresh = True
     if fresh:
         time.sleep(LIVE_WINDOW_SECONDS)                  # let TShark start and collect the first second
@@ -321,7 +324,8 @@ def _step(data: dict):
             captured = _live_window(iface)
         except Exception as e:
             return jsonify({"error": f"TShark capture failed: {e}", "source": "live"})
-        window_info.update(interface=iface, captured_packets=captured.attrs.get("packets", 0),
+        window_info.update(interface=iface, excluded_ports=[DASHBOARD_PORT],
+                           captured_packets=captured.attrs.get("packets", 0),
                            captured_flows=len(captured), window_seconds=captured.attrs.get("window_seconds"))
         parts = [_label_flows(captured, env, "captured")] if len(captured) else []
         if n_attack and gen is not None:
@@ -432,4 +436,4 @@ if __name__ == "__main__":
     # refresh doesn't pay for a new connection through the Codespaces port forwarder.
     from werkzeug.serving import WSGIRequestHandler
     WSGIRequestHandler.protocol_version = "HTTP/1.1"
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 8501)), threaded=True)
+    app.run(host="0.0.0.0", port=DASHBOARD_PORT, threaded=True)

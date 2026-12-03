@@ -339,6 +339,7 @@ function renderWindow(r) {
 
   setGauge(s.mean_risk);
   charts.donut.data.datasets[0].data = [s.benign, s.suspicious, s.ddos];
+  charts.donut.$total = s.total;
   charts.donut.update("none");
   renderTimeline(r.timeline);
   renderStacked(charts.proto, r.protocols, 6);
@@ -358,6 +359,8 @@ function renderContext(r) {
     parts.push(L.holdout ? "normal flows replay real hold-out flows the models never trained on" : "normal flows replay dataset flows");
   } else if (w.source === "live") {
     parts.push(`Live capture on <b>${esc(w.interface)}</b>: ${w.captured_packets} packets → ${w.captured_flows} flows`);
+    if (w.excluded_ports && w.excluded_ports.length)
+      parts.push(`dashboard's own traffic (TCP port ${w.excluded_ports.join(", ")}) not captured`);
   } else {
     parts.push(`Replaying <b>${esc(w.pcap_file)}</b> — window ${w.pcap_window} of ${w.pcap_windows}` + (w.replay_loop > 1 ? ` (loop ${w.replay_loop})` : ""));
     parts.push("predictions only, no ground truth");
@@ -396,13 +399,54 @@ const attackBands = {
   },
 };
 
+/* Total flows of the window, written in the middle of the class donut. */
+const donutCenter = {
+  id: "donutCenter",
+  afterDraw(chart) {
+    const meta = chart.getDatasetMeta(0);
+    if (!meta.data.length || chart.$total == null) return;
+    const { x, y } = meta.data[0];
+    const { ctx } = chart;
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.fillStyle = C.text;
+    ctx.font = "600 22px " + Chart.defaults.font.family;
+    ctx.textBaseline = "bottom";
+    ctx.fillText(String(chart.$total), x, y + 4);
+    ctx.fillStyle = C.muted;
+    ctx.font = "11px " + Chart.defaults.font.family;
+    ctx.textBaseline = "top";
+    ctx.fillText(chart.$total === 1 ? "flow" : "flows", x, y + 6);
+    ctx.restore();
+  },
+};
+
+/* Whole flows only: a count axis never shows 0.5 or 2.5 flows. */
+const countTicks = { color: C.muted, precision: 0 };
+
+/* The three classes are stacked, so the top edge is the total flows in the window and
+   a handful of normal flows stays visible under a 200-flow flood. Monotone curves never
+   dip below zero between windows. */
+const timelineSet = (label, color, fill) => Object.assign(areaSet(label, color), {
+  fill, cubicInterpolationMode: "monotone", tension: 0, pointRadius: 0, pointHoverRadius: 5, borderWidth: 1.5,
+});
+
 function initCharts() {
   charts.timeline = new Chart($("timelineChart"), {
     type: "line",
-    data: { labels: [], datasets: [areaSet("Normal", C.good), areaSet("Suspicious", C.warn), areaSet("DDoS", C.crit)] },
-    options: baseOpts("Window", "Flows", { scales: {
-      x: axis("Window", { ticks: { color: C.muted, maxRotation: 0, autoSkip: true, autoSkipPadding: 16 } }),
-      y: Object.assign(axis("Flows"), { beginAtZero: true }) } }),
+    data: { labels: [], datasets: [timelineSet("Normal", C.good, "origin"),
+      timelineSet("Suspicious", C.warn, "-1"), timelineSet("DDoS", C.crit, "-1")] },
+    options: baseOpts("Window", "Flows", {
+      interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: { labels: { color: C.text, usePointStyle: true, boxWidth: 8, padding: 12 } },
+        tooltip: { itemSort: (a, b) => b.datasetIndex - a.datasetIndex,
+          callbacks: { title: (items) => `Window ${items[0].label}`,
+            footer: (items) => `Total: ${items.reduce((n, i) => n + (i.raw || 0), 0)} flows` } },
+      },
+      scales: {
+        x: axis("Window", { ticks: { color: C.muted, maxRotation: 0, autoSkip: true, autoSkipPadding: 16 } }),
+        y: Object.assign(axis("Flows (stacked)"), { stacked: true, beginAtZero: true, ticks: countTicks }) } }),
     plugins: [attackBands],
   });
   charts.donut = new Chart($("classDonut"), {
@@ -411,18 +455,22 @@ function initCharts() {
       backgroundColor: [C.good, C.warn, C.crit], borderColor: C.surface, borderWidth: 3, hoverOffset: 6 }] },
     options: { responsive: true, maintainAspectRatio: false, cutout: "62%",
       plugins: { legend: { position: "bottom", labels: { color: C.text, usePointStyle: true, boxWidth: 8, padding: 10 } } } },
+    plugins: [donutCenter],
   });
   const stackedOpts = (horizontal) => baseOpts("", "", {
     indexAxis: horizontal ? "y" : "x",
-    scales: { x: Object.assign(axis(horizontal ? "Flows" : ""), { stacked: true, beginAtZero: true }),
-      y: Object.assign(horizontal ? categoryAxis("") : axis("Flows"), { stacked: true, beginAtZero: true }) },
+    scales: { x: Object.assign(axis(horizontal ? "Flows" : ""), { stacked: true, beginAtZero: true },
+        horizontal ? { ticks: countTicks } : {}),
+      y: Object.assign(horizontal ? categoryAxis("") : axis("Flows"), { stacked: true, beginAtZero: true },
+        horizontal ? {} : { ticks: countTicks }) },
   });
   const stackedSets = () => [barSet("Normal", C.good), barSet("Suspicious", C.warn), barSet("DDoS", C.crit)];
   charts.proto = new Chart($("protoChart"), { type: "bar", data: { labels: [], datasets: stackedSets() }, options: stackedOpts(false) });
   charts.service = new Chart($("serviceChart"), { type: "bar", data: { labels: [], datasets: stackedSets() }, options: stackedOpts(true) });
   charts.scatter = new Chart($("scatterChart"), {
     type: "scatter",
-    data: { datasets: [pointSet("Normal", C.good), pointSet("Suspicious", C.warn), pointSet("DDoS", C.crit)] },
+    data: { datasets: [pointSet("Normal", C.good), pointSet("Suspicious", C.warn), pointSet("DDoS", C.crit)]
+      .map((d) => Object.assign(d, { pointRadius: 4, pointHoverRadius: 7, borderWidth: 1.5, clip: 8 })) },
     options: baseOpts("", "", { scales: {
       x: axis("Packets per second (log)", { type: "logarithmic",
         ticks: { color: C.muted, maxRotation: 0, autoSkip: true,

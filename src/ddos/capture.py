@@ -144,6 +144,20 @@ def capture_window(
     return aggregate_packets(rows, window_seconds)
 
 
+def live_capture_filter(base: str = "ip or ip6", exclude_ports: tuple[int, ...] = ()) -> str:
+    """BPF capture filter that leaves out TCP traffic on `exclude_ports`.
+
+    The dashboard excludes its own port: on a loopback interface (lo / lo0) every page
+    refresh is itself a short TCP flow to that port (in a Codespace the forwarded
+    browser requests arrive over loopback too), so without this the model would be
+    scoring the dashboard's own traffic every second.
+    """
+    ports = [int(p) for p in exclude_ports]
+    if not ports:
+        return base
+    return f"({base}) and not ({' or '.join(f'tcp port {p}' for p in ports)})"
+
+
 class LiveCapture:
     """One long-running TShark process, cut into windows on demand.
 
@@ -161,14 +175,17 @@ class LiveCapture:
     idle_stop_s = 60.0
     max_age_s = 600.0
 
-    def __init__(self, interface: str, bpf_filter: str = "ip or ip6", cmd: list[str] | None = None):
+    def __init__(self, interface: str, bpf_filter: str = "ip or ip6", cmd: list[str] | None = None,
+                 exclude_ports: tuple[int, ...] = ()):
         import threading
         import time
 
         self.interface = interface
+        self.exclude_ports = tuple(exclude_ports)
+        self.bpf_filter = live_capture_filter(bpf_filter, self.exclude_ports)
         if cmd is None:
             # -l flushes every packet line, so the pipe delivers packets as they arrive.
-            cmd = tshark_command(["-i", interface, "-l", "-f", bpf_filter])
+            cmd = tshark_command(["-i", interface, "-l", "-f", self.bpf_filter])
         self._time = time.monotonic
         self._lock = threading.Lock()
         self._rows: list[dict] = []

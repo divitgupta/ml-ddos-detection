@@ -99,8 +99,9 @@ class FakeLiveCapture:
     started: list = []
     windows: list = []
 
-    def __init__(self, interface):
+    def __init__(self, interface, exclude_ports=()):
         self.interface = interface
+        self.exclude_ports = exclude_ports
         self.stopped = False
         FakeLiveCapture.started.append(self)
 
@@ -145,6 +146,9 @@ def test_dashboard_reuses_one_capture_and_treats_a_quiet_second_as_normal(monkey
     assert "error" not in r1, r1
     assert r1["window"]["captured_packets"] == len(PACKETS) and r1["summary"]["total"] == 3
     assert r1["window"]["window_seconds"] == 1.0
+    # the dashboard's own HTTP port is never captured (each page refresh would be a flow)
+    assert FakeLiveCapture.started[0].exclude_ports == (webapp.DASHBOARD_PORT,)
+    assert r1["window"]["excluded_ports"] == [webapp.DASHBOARD_PORT]
 
     r2 = c.post("/api/step", json=body).get_json()           # a quiet second
     assert "error" not in r2, r2
@@ -158,3 +162,17 @@ def test_dashboard_reuses_one_capture_and_treats_a_quiet_second_as_normal(monkey
     assert len(FakeLiveCapture.started) == 2
     c.post("/api/reset")                                      # so does Reset
     assert FakeLiveCapture.started[1].stopped
+
+
+def test_the_dashboard_port_is_left_out_of_live_captures():
+    from ddos.capture import live_capture_filter
+
+    assert live_capture_filter() == "ip or ip6"
+    assert live_capture_filter("ip or ip6", (8501,)) == "(ip or ip6) and not (tcp port 8501)"
+    assert live_capture_filter("ip", (8501, 9000)) == "(ip) and not (tcp port 8501 or tcp port 9000)"
+    cap = LiveCapture("lo", cmd=[sys.executable, "-c", "pass"], exclude_ports=(8501,))
+    try:
+        assert cap.bpf_filter == "(ip or ip6) and not (tcp port 8501)"
+    finally:
+        cap.stop()
+

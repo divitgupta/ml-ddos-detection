@@ -333,6 +333,7 @@ table.heat td:first-child { text-align: left; white-space: nowrap; font-family: 
   .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .kpi:nth-child(3n + 1) { border-left: 0; }
   .kpi:nth-child(n + 4) { border-top: 1px solid var(--line); }
+  .kpi:last-child { grid-column: span 2; }        /* 3 + 2 rows: no empty cell at the end */
 }
 @media (max-width: 1080px) {
   .grid-3, .grid-flows { grid-template-columns: 1fr; }
