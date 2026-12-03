@@ -99,11 +99,11 @@
 
     <section class="grid-3">
       <div class="card">
-        <h2>Real-time traffic monitoring <span class="muted">(flows per window · red band = attack injected)</span></h2>
+        <h2>Real-time traffic monitoring <span class="muted">(flows per window, stacked by class · red band = attack injected)</span></h2>
         <div class="chart-wrap"><canvas id="timelineChart"></canvas></div>
       </div>
       <div class="card">
-        <h2>Normal vs malicious</h2>
+        <h2>Normal vs malicious <span class="muted">(current window)</span></h2>
         <div class="composition">
           <div class="gauge-box">
             <div class="gauge" id="riskGauge"><span class="gauge-num" id="gaugeNum">0</span></div>
