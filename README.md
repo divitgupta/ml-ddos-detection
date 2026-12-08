@@ -1,9 +1,5 @@
 # ML-Based DDoS Detection in Cloud Networks
 
-> Cloud Computing — Elective Project Based Learning · RV College of Engineering, CSE
-> Divit Gupta (1RV24CS080) · Garvit Goyal (1RV24CS089) · Dhanush SC (1RV24CS074)
-> Staff in charge: Dr Nagaraja G.S
-
 A defensive-security platform that **detects** DDoS traffic flow by flow.
 Network traffic (a live capture, a recorded PCAP file or a simulated stream) is
 turned into flows with **28 features**. One of **10 machine-learning models**
